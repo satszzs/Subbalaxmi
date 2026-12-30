@@ -2,7 +2,7 @@
 // the card look (glass.js) over the LED body; talking, thinking and tools drive the pose, face and voice blips.
 // API: agent.say(text) / agent.think(text) return handles with append(), end() and a `closed` promise.
 (() => {
-  const R = window.Jarvis;
+  const R = window.Subbalaxmi;
   const { clamp, lerp } = R;
 
   // ---------- dot-matrix glyphs: real font, supersampled, thresholded to two brightness levels ----------
@@ -168,6 +168,12 @@
     const forcedVariant = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('enter') : null;
     // ptr: the real cursor whenever it's on this screen (even when it hasn't moved for a while), else null.
     const presence = { auto: false, idle: 1.5, summonIdle: 4.5, lastActive: 0, summoned: false, working: false, cursor: null, ptr: null, n: 0 };
+    const pet = { enabled: !!window.SUBBALAXMI_PET && !!R.createPetMotion, started: false, ready: null, motion: R.createPetMotion?.() };
+    const petDrive = (dt, env) => {
+      const next = pet.motion.step(dt, m, presence.ptr, bounds(), k.R);
+      Object.assign(m, { x: next.x, y: next.y, vx: next.vx, vy: next.vy, tx: next.tx, ty: next.ty, mode: 'rest', rest: 1 });
+    };
+    const petReady = (ready) => { if (pet.ready !== ready) { pet.ready = ready; R.petReady?.(ready); } };
     let SAFE = R.safe;
     // The visible screen: overlay minus menu bar / Dock / taskbar.
     const bounds = () => ({ l: SAFE.left, t: SAFE.top, r: W - SAFE.right, b: H - SAFE.bottom });
@@ -322,7 +328,7 @@
       const B = R.buddy;
       if (!B) return;
       if (B.onEvent !== onBuddy) B.onEvent = onBuddy;
-      const ok = B.available() && k.form === 'cursor' && k.presence === 'shown' && !!m.drive && !pen.held && !station.moving
+      const ok = !pet.enabled && B.available() && k.form === 'cursor' && k.presence === 'shown' && !!m.drive && !pen.held && !station.moving
         && !!self.quiet?.() && !!k.calmBody?.();
       nat.ok = ok ? nat.ok + dt : 0;
       if (!ok) {
@@ -393,7 +399,7 @@
     // Bubble text: Martian Mono (0.7 em per letter), sized to the bubble's line grid.
     const fontPx = (t) => Math.round(CH * t * 0.64 * 2) / 2;
     const colW = (t) => fontPx(t) * 0.7 + 0.35;
-    const TEXT_INK = '#dcfff6', TEXT_ACCENT = '#78ffe2';
+    const TEXT_INK = '#fff5e6', TEXT_ACCENT = '#e7b878';
     const T = () => clamp(k.P * 0.42, 1.4, 2.4);
     const G = R.glass;
     // Padding inside a bubble. The thinking tag is slim, one line, with its three dots before the words.
@@ -715,7 +721,7 @@
         let f = fonts.get(st);
         if (!f) {
           const w = st & (md?.BOLD ?? 0) ? 700 : base, it = st & (md?.ITAL ?? 0) ? 'italic ' : '';
-          f = `${it}${w} ${fpx}px "Martian Mono", "Jarvis Arabic", Menlo, ui-monospace, monospace`; fonts.set(st, f);
+          f = `${it}${w} ${fpx}px "Martian Mono", "Subbalaxmi Arabic", Menlo, ui-monospace, monospace`; fonts.set(st, f);
         }
         return f;
       };
@@ -880,11 +886,13 @@
       act: (name) => { if (tool) return false; ensureShown(); actUntil = now + (k.presence === 'in' ? 4.2 : 3.3); k.startAct(name); return true; },
       show: ({ summoned = false, variant } = {}) => {
         presence.lastActive = now; presence.summoned = summoned;
+        pet.motion?.reset();
         if (visible()) { if (summoned) comeToCursor(); return false; }
         const [x, y] = spot();
         return k.appear(variant ?? entrance(), x, y);
       },
       hide: ({ instant = false, variant } = {}) => {
+        petReady(false);
         if (pen.held) penRelease();
         if (b) close(b);
         if (tool) tool.finish(true);
@@ -976,6 +984,11 @@
       place: (x, y) => {
         setStation(x, y); m.x = x; m.y = y; m.vx = m.vy = 0; m.mode = 'rest'; m.rest = 1;
         station.moving = false; station.flee = 0; station.quietUntil = now + 1;
+      },
+      petMoved: () => {
+        pet.motion?.reset(); station.byCursor = null; station.moving = false;
+        const S = bounds(); m.x = (S.l + S.r) / 2; m.y = S.b - k.R * 2;
+        m.vx = m.vy = 0;
       },
       setAuto: (on, idle) => { presence.auto = !!on; if (idle) presence.idle = idle; presence.lastActive = now; },
       // A request is in progress: the Sidekick stays up for the whole turn, between its thoughts, tools and replies.
@@ -1117,7 +1130,7 @@
       },
     };
     // The voice's feeling (voice-out.js feel()) on the face while it talks: the eyes (the kit's face moods), the brows
-    // and the mouth between words. Every look draws these its own way (JARVIS, with no face, by its heart and a tremor).
+    // and the mouth between words. Every look draws these its own way (SUBBALAXMI, with no face, by its heart and a tremor).
     const FEEL = {
       joy: { face: 'happy', rest: 'grin' },
       laugh: { face: 'happy', brow: 'raised', rest: 'grin' },
@@ -1196,8 +1209,11 @@
         const mx = env.mouse?.x, my = env.mouse?.y;
         presence.ptr = !R.game && mx != null && mx >= 0 && my >= 0 && mx <= W && my <= H ? [mx, my] : null;
         if (popping) { if (presence.ptr) follow(env, dt); else { m.drive = null; fol.on = false; } }
+        if (pet.enabled && !pet.started) { pet.started = true; api.show({ variant: 'drop' }); }
+        const petIdle = pet.enabled && k.presence === 'shown' && !b && !dying.length && !tool && !pen.held && now >= actUntil && !m.dragging && !m.flung && !R.game && !R.panel?.working && !presence.working && !R.voiceOut?.playing() && !env.reduced && !(presence.ptr && Math.hypot(presence.ptr[0] - m.x, presence.ptr[1] - m.y) < k.R * 1.35);
+        petReady(petIdle);
         const onStage = stage();
-        if (presence.auto) {
+        if (presence.auto && !pet.enabled) {
           const hover = env.mouse?.active && Math.hypot(env.mouse.x - m.x, env.mouse.y - m.y) < k.R * 1.5;
           // A turn in progress (#83) and a voice still talking both count: an answer moved onto the card has no bubble
           // left to keep it here, and leaving mid-sentence left nothing on screen to stop it with.
@@ -1233,12 +1249,13 @@
             setStation(x, y); m.goTo(x, y); station.moving = true; station.flee = 0;
           }
           // Popped up beside the cursor: it goes where the cursor goes (until it's dragged somewhere).
-          if (pen.held) { fol.on = false; m.drive = held ? null : penDrive; station.flee = 0; }
+          if (petIdle) { fol.on = false; m.drive = petDrive; station.byCursor = null; station.moving = false; station.flee = 0; }
+          else if (pen.held) { fol.on = false; m.drive = held ? null : penDrive; station.flee = 0; }
           else if (!held && station.byCursor && presence.ptr) { follow(env, dt); station.flee = 0; }
           else { fol.on = false; m.drive = null; }
           nativeStep(dt, self);
           // While drawing, stay put: the user's cursor is supposed to come over here.
-          if (!held && env.mouse && !pen.held && !station.byCursor) {
+          if (!petIdle && !held && env.mouse && !pen.held && !station.byCursor) {
             const cx = env.mouse.x, cy = env.mouse.y, dBody = Math.hypot(cx - m.x, cy - m.y);
             // Pointing right at it or its bubble means "I want this"; hovering around it means "you're in my way".
             const onIt = dBody < m.radius * 1.1 || (b && hitBubble(b, cx, cy));

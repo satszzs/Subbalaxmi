@@ -1,4 +1,4 @@
-// Voice helper for Jarvis (macOS). Watches ⌃⌥, captures the mic and transcribes on-device with
+// Voice helper for Subbalaxmi (macOS). Watches ⌃⌥, captures the mic and transcribes on-device with
 // Apple's SpeechAnalyzer (macOS 26+, works with Siri and Dictation off; SFSpeechRecognizer before that).
 // A session never ends while ⌃⌥ is held: it ends on release (push-to-talk), or for hands-free
 // (quick tap) on a pause or the next press-and-release. Hold ⌃⌥ = push-to-talk (release sends). Quick tap = hands-free
@@ -7,7 +7,7 @@
 // The highlight chord (default ⌃⌘) is its own key: while it's held, the mic listens as for a hold of ⌃⌥ and moving
 // the cursor draws on the screen (ink.swift); the circled area goes out with what was said. ⌃⌥ never draws.
 // While listening, a small voice-bar pill rides beside the cursor (wave.swift) instead of a transcript bubble.
-// With the wake word on, it also listens quietly for "Hey Jarvis" and starts a hands-free take on hearing it.
+// With the wake word on, it also listens quietly for "Hey Subbalaxmi" and starts a hands-free take on hearing it.
 import AVFoundation
 import AppKit
 import CoreAudio
@@ -39,7 +39,7 @@ enum ClickTarget {
         }
         return false
     }
-    /// The roles under a point and its app (empty when it can't be read); nil for Jarvis' own windows.
+    /// The roles under a point and its app (empty when it can't be read); nil for Subbalaxmi' own windows.
     static func at(_ p: CGPoint) -> (roles: [String], app: String)? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.25)
@@ -64,7 +64,7 @@ func log(_ s: String) {
     FileHandle.standardError.write(Data("[voice] \(s)\n".utf8))
 }
 
-// Wake lines carry the time, so a missed "Hey Jarvis" can be matched to when it was said.
+// Wake lines carry the time, so a missed "Hey Subbalaxmi" can be matched to when it was said.
 private let clock: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f }()
 func wakeLog(_ s: String) { log("wake \(clock.string(from: Date())): \(s)") }
 
@@ -158,8 +158,10 @@ func legacyLocale(for id: String) -> Locale? {
 @available(macOS 26, *)
 final class AnalyzerRecognizer: Recognizer {
     // One prepared task per locale (nil: the user's own languages, as before).
+    private static let preparationLock = NSLock()
     private static var prepared: [String: Task<(Locale, AVAudioFormat?), Error>] = [:]
     static func prepare(locale given: Locale? = nil) -> Task<(Locale, AVAudioFormat?), Error> {
+        preparationLock.lock(); defer { preparationLock.unlock() }
         let cacheKey = given?.identifier ?? ""
         if let p = prepared[cacheKey] { return p }
         let t = Task { () throws -> (Locale, AVAudioFormat?) in
@@ -200,7 +202,7 @@ final class AnalyzerRecognizer: Recognizer {
                 let tr = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
                 let a = SpeechAnalyzer(modules: [tr])
                 analyzer = a
-                // Lean toward the app's names, as contextualStrings does for the older recogniser ("Hey Jarvis").
+                // Lean toward the app's names, as contextualStrings does for the older recogniser ("Hey Subbalaxmi").
                 let context = AnalysisContext()
                 context.contextualStrings[.general] = WakeWord.hints
                 try? await a.setContext(context)
@@ -280,6 +282,47 @@ final class AnalyzerRecognizer: Recognizer {
         work?.cancel()
         DispatchQueue.main.async { self.ended = true; self.endWaiters.forEach { $0.resume() }; self.endWaiters = [] }
     }
+}
+
+// On a Japanese repetition the learner can still give commands in their usual
+// language. Read both on-device and prefer the Japanese transcript when it
+// overlaps the actual lesson. Never substitute the expected phrase for speech.
+@available(macOS 26, *)
+final class PracticeRecognizer: Recognizer {
+    private var readers: [AnalyzerRecognizer] = []
+    private var finished = Set<Int>()
+    private var japanese = ""
+    private(set) var commandText = ""
+
+    init(_ cb: RecognizerCallbacks, expected: String, commandLocale: Locale?) {
+        let kanaOrKanji: (Character) -> Bool = { c in
+            c.unicodeScalars.contains { (0x3041...0x30ff).contains($0.value) || (0x3400...0x9fff).contains($0.value) }
+        }
+        let reference = String(expected.filter(kanaOrKanji))
+        for (i, locale) in [commandLocale, Locale(identifier: "ja-JP")].enumerated() {
+            let done = { [weak self] in
+                guard let self, self.finished.insert(i).inserted else { return }
+                if self.finished.count == 2 { cb.onDone() }
+            }
+            let callbacks = RecognizerCallbacks(onText: { [weak self] text in
+                guard let self else { return }
+                if i == 0 { self.commandText = text } else { self.japanese = text }
+                let letters = Array(self.japanese.filter(kanaOrKanji))
+                let width = min(3, reference.count)
+                let matches = width > 0 && letters.count >= width && (0...(letters.count - width)).contains {
+                    reference.contains(String(letters[$0..<($0 + width)]))
+                }
+                cb.onText(matches ? self.japanese : self.commandText)
+            }, onDone: done, onError: { error in
+                log("practice recognizer \(i) unavailable: \(error.localizedDescription)")
+                done()
+            })
+            readers.append(AnalyzerRecognizer(callbacks, locale: locale))
+        }
+    }
+    func append(_ buffer: AVAudioPCMBuffer) { readers.forEach { $0.append(buffer) } }
+    func end() { readers.forEach { $0.end() } }
+    func cancel() { readers.forEach { $0.cancel() } }
 }
 
 // Before macOS 26: SFSpeechRecognizer. Needs Siri or Dictation turned on in System Settings.
@@ -474,19 +517,19 @@ final class AutoGain {
     }
 }
 
-// The wake phrase, "Hey Jarvis": a greeting, then the name, at the start of something said (the text's start or
-// after a sentence end). Near-misses the recogniser writes count too ("Jervis", "Jarvis's", "Jar vis").
+// The wake phrase, "Hey Subbalaxmi": a greeting, then the name, at the start of something said (the text's start or
+// after a sentence end). Near-misses the recogniser writes count too ("Jervis", "Subbalaxmi's", "Jar vis").
 // The name can be the user's own ("Hey Friday"); the greeting stays, so the name alone in a sentence never wakes it.
 enum WakeWord {
     static let greetings: Set<String> = ["hey", "hi", "hay", "heya", "hiya"]
-    static let defaultNames = ["jarvis"]
+    static let defaultNames = ["subbalaxmi", "subbalakshmi", "subbulakshmi"]
     // Set and read on the main thread.
     private(set) static var names = defaultNames
-    /// The chosen name as a word for the recogniser's hints ("Friday"); nil for the default, Jarvis.
+    /// The chosen name as a word for the recogniser's hints ("Friday"); nil for the default, Subbalaxmi.
     private(set) static var custom: String?
-    static var hints: [String] { ["Jarvis", "JARVIS"] + (custom.map { [$0] } ?? []) }
+    static var hints: [String] { ["Subbalaxmi", "SUBBALAXMI", "Subbalakshmi", "Subba Lakshmi", "Hey Subbu", "Satslan"] + (custom.map { [$0] } ?? []) }
 
-    /// Sets the name after the greeting; nil, "" or Jarvis goes back to Jarvis. Letters only, 4 to 20 of them;
+    /// Sets the name after the greeting; nil, "" or Subbalaxmi goes back to Subbalaxmi. Letters only, 4 to 20 of them;
     /// anything else is refused (returns false) and the name stays as it was.
     @discardableResult static func setName(_ raw: String?) -> Bool {
         let w = (raw ?? "").lowercased().filter { $0.isLetter }
@@ -498,17 +541,17 @@ enum WakeWord {
     }
 
     /// Whether a heard word (within the allowed edits) is shaped like the name: the same first letter, and at most
-    /// one letter short. The default, Jarvis, follows the same rule as a name of the user's own.
+    /// one letter short. The default, Subbalaxmi, follows the same rule as a name of the user's own.
     static func plausible(_ heard: String) -> Bool {
         guard let n = names.first else { return false }
         return heard.first == n.first && heard.count >= n.count - 1
     }
 
     /// Edits allowed for the next word, and one fewer for two words joined ("Jar vis"). A short name must be heard
-    /// exactly ("Nova" mustn't take "Nora"); 6 or 7 letters (Jarvis) allow one edit, longer ones two.
+    /// exactly ("Nova" mustn't take "Nora"); 6 or 7 letters (Subbalaxmi) allow one edit, longer ones two.
     static var allowedEdits: Int {
         let n = names.first?.count ?? 0
-        return n >= 8 ? 2 : n >= 6 ? 1 : 0
+        return n >= 8 ? 2 : n >= 6 || names.first == "subbu" ? 1 : 0
     }
 
     /// What was said after the phrase ("" if nothing yet), or nil when the phrase isn't there.
@@ -532,7 +575,7 @@ enum WakeWord {
             let before = text[(i == 0 ? text.startIndex : words[i - 1].range.upperBound) ..< w.range.lowerBound]
             // Up to two stray words may come first ("um", "okay", a cough heard as "the"); live text rarely has a full stop.
             let atStart = i <= 2 || before.contains(where: { ".?!".contains($0) })
-            // Only spaces or a comma between greeting and name ("Hey, Jarvis").
+            // Only spaces or a comma between greeting and name ("Hey, Subbalaxmi").
             guard text[w.range.upperBound ..< words[i + 1].range.lowerBound].allSatisfy({ $0 == " " || $0 == "," }) else { continue }
             var candidates = [(words[i + 1].word, words[i + 1].range.upperBound, allowedEdits)]
             // Split in two ("Jar vis"): joined, it must be a closer match.
@@ -540,7 +583,7 @@ enum WakeWord {
             for (name, end, allowed) in candidates {
                 let d = distance(name)
                 closest = min(closest ?? d, d)
-                if d <= allowed && plausible(name) {
+                if (d <= allowed && plausible(name)) || (custom?.lowercased() == "subbu" && ["zubu", "zubbu", "soboo"].contains(name)) {
                     guard atStart else { late = true; continue }
                     let rest = text[end...].drop(while: { !$0.isLetter && !$0.isNumber })
                     return (String(rest).trimmingCharacters(in: .whitespacesAndNewlines), d, nil)
@@ -554,7 +597,7 @@ enum WakeWord {
         return (nil, closest, nil)
     }
 
-    /// Lowercased words without apostrophes ("Jarvis's" -> "jarviss"), with where each sits in the text.
+    /// Lowercased words without apostrophes ("Subbalaxmi's" -> "jarviss"), with where each sits in the text.
     static func tokens(_ text: String) -> [(word: String, range: Range<String.Index>)] {
         var out: [(word: String, range: Range<String.Index>)] = []
         var start: String.Index?
@@ -590,7 +633,7 @@ enum WakeWord {
 }
 
 final class Voice {
-    // wake: listening quietly for "Hey Jarvis" (no pill, nothing muted); hearing it turns into a hands-free take.
+    // wake: listening quietly for "Hey Subbalaxmi" (no pill, nothing muted); hearing it turns into a hands-free take.
     enum Phase { case idle, wake, armed, holding, handsFree, finishing }
 
     private var phase = Phase.idle
@@ -615,10 +658,14 @@ final class Voice {
     private var finishTimer: Timer?
     private let feed = Feed()
     private var configObserver: NSObjectProtocol?
-    // Wake word: on in settings; held off while Jarvis answers and speaks; resting just after a take.
+    // Wake word: on in settings; held off while Subbalaxmi answers and speaks; resting just after a take.
     private var wakeOn = false
     var wakeHold = false {
-        didSet { if wakeOn && wakeHold != oldValue { wakeLog(wakeHold ? "paused while Jarvis answers" : "resumed") } }
+        didSet {
+            guard wakeOn, wakeHold != oldValue else { return }
+            if phase == .wake { stopWake(); wakeRetryAt = 0 }
+            wakeLog(wakeHold ? "waiting for an addressed stop command" : "resumed")
+        }
     }
     private var wakeLoud = 0.0, wakeLevelAt = 0.0 // seconds loud enough to be speech in this wake window
     private var wakeCooldownUntil = 0.0, wakeRetryAt = 0.0, wakeAt = 0.0
@@ -632,6 +679,7 @@ final class Voice {
     private var useAnalyzer: Bool { if #available(macOS 26, *) { return SpeechTranscriber.isAvailable } else { return false } }
 
     // The speech language for takes: "auto" follows the Mac's language list; otherwise a locale id such as "ar-SA" ({"cmd":"lang"}).
+    private var practiceJapanese = ""
     var speechLang = "auto"
     // Whether SpeechAnalyzer has speechLang (macOS 26+); nil until checked. Only read while speechLang is explicit.
     private var langOnAnalyzer: Bool?
@@ -906,9 +954,9 @@ final class Voice {
             else if wakeAllowed(now) { startWake(now) }
         case .wake:
             if let c = started { stopWake(); arm(now, highlight: c == .highlight); return }
-            if !wakeOn || wakeHold { stopWake(); return } // while Jarvis answers, the mic stays open but unheard
+            if !wakeOn || (liveMode && wakeHold) { stopWake(); return }
             let paused = !wakeText.isEmpty && now - heardAt > Self.wakePause && now - voiceAt > Self.wakePause / 2
-            // The 30 s refresh waits for a quiet moment, so it can't split "Hey" from "Jarvis".
+            // The 30 s refresh waits for a quiet moment, so it can't split "Hey" from "Subbalaxmi".
             let quiet = now - voiceAt > Self.wakePause / 2 && now - heardAt > Self.wakePause
             if paused || (now - wakeAt > Self.wakeRecycle && quiet) || now - wakeAt > Self.wakeRecycle * 2 { recycleWake(now) }
         case .armed:
@@ -968,7 +1016,8 @@ final class Voice {
 
     // ---------- session ----------
 
-    private func arm(_ now: Double, highlight: Bool = false) {
+    private func arm(_ now: Double, highlight: Bool = false, japanese: String = "") {
+        practiceJapanese = japanese
         phase = .armed
         highlighting = highlight
         nothingWait = 8
@@ -1036,6 +1085,8 @@ final class Voice {
 
     private func finalize() {
         guard phase == .finishing else { return }
+        var commandText: String?
+        if #available(macOS 26, *) { commandText = (rec as? PracticeRecognizer)?.commandText }
         // An error or final result can land before the tail timer fires; its stop must still happen.
         stopAudio()
         finishTimer?.invalidate(); finishTimer = nil
@@ -1078,6 +1129,7 @@ final class Voice {
         // What was marked on screen while talking rides along with the words.
         ink.take { area in
             var msg: [String: Any] = ["type": "final", "text": text, "ms": Int(((uptime() - self.finishedAt) * 1000).rounded()), "via": self.endedVia]
+            if let commandText { msg["commandText"] = commandText }
             if let area { msg["area"] = area }
             log("sent what was said\(area == nil ? "" : ", with the circled area")")
             emit(msg)
@@ -1100,10 +1152,10 @@ final class Voice {
 
     /// The shell saw ⌃⌥S: that ⌃⌥ was a shortcut, not a request to talk.
     /// Start listening hands-free without a key press (after an area snap). Ends on a pause or a tap.
-    func listenNow(wait: Double? = nil) {
+    func listenNow(wait: Double? = nil, japanese: String = "") {
         if phase == .wake { stopWake() }
         guard phase == .idle, !liveMode else { return }
-        arm(uptime())
+        arm(uptime(), japanese: japanese)
         nothingWait = min(15, max(3, wait ?? 8))
         phase = .handsFree
         blocked = true // the snap shortcut's keys may still be held: don't read them as a tap
@@ -1127,7 +1179,7 @@ final class Voice {
 
     // Never asks for permission: wake listening starts only once talking has been allowed.
     private func wakeAllowed(_ now: Double) -> Bool {
-        wakeOn && !wakeHold && !dryRun && !(liveMode && liveWanted) && now >= wakeCooldownUntil && now >= wakeRetryAt && authorized(wake: true)
+        wakeOn && !(liveMode && wakeHold) && !dryRun && !(liveMode && liveWanted) && now >= wakeCooldownUntil && now >= wakeRetryAt && authorized(wake: true)
     }
 
     private func startWake(_ now: Double) {
@@ -1184,10 +1236,27 @@ final class Voice {
         wakeMiss = nil; wakeLoud = 0
     }
 
+    static func interruption(_ rest: String) -> String? {
+        let text = WakeWord.tokens(rest).map { $0.word }.joined(separator: " ")
+        return ["goodbye", "good bye", "bye", "bye bye", "stop talking", "stop listening", "go to sleep"].contains(text) ? text : nil
+    }
+
     private func heardWhileWaiting(_ text: String) {
         guard text != wakeText else { return }
         let now = uptime()
         wakeText = text; heardAt = now
+        if wakeHold {
+            // During playback only an addressed stop is actionable. A word from
+            // the reply or a bare "hey Subbu" must never start another turn.
+            let words = WakeWord.tokens(text)
+            guard let greeting = words.last(where: { WakeWord.greetings.contains($0.word) }),
+                  let rest = WakeWord.match(String(text[greeting.range.lowerBound...])),
+                  let command = Self.interruption(rest) else { return }
+            stopWake()
+            wakeCooldownUntil = now + Self.wakeCooldown
+            emit(["type": "final", "text": command])
+            return
+        }
         let (rest, d, miss) = WakeWord.scan(text)
         guard let rest else { if let miss { wakeMiss = miss }; return }
         wakeLog("heard the phrase (distance \(d ?? 0))")
@@ -1251,7 +1320,9 @@ final class Voice {
             let shown = engine.locale?.identifier ?? (engine.analyzer ? "auto" : legacySpeechLocale()?.identifier ?? "auto")
             log("speech: \(engine.analyzer ? "analyzer" : "sfspeech") \(shown)")
         }
-        if #available(macOS 26, *), engine.analyzer { mine = AnalyzerRecognizer(cb, locale: engine.locale) } else { mine = LegacyRecognizer(cb, onDeviceOnly: phase == .wake, locale: engine.locale) }
+        if #available(macOS 26, *), engine.analyzer, phase != .wake, !practiceJapanese.isEmpty {
+            mine = PracticeRecognizer(cb, expected: practiceJapanese, commandLocale: engine.locale)
+        } else if #available(macOS 26, *), engine.analyzer { mine = AnalyzerRecognizer(cb, locale: engine.locale) } else { mine = LegacyRecognizer(cb, onDeviceOnly: phase == .wake, locale: engine.locale) }
         return mine
     }
 
@@ -1402,7 +1473,7 @@ final class Voice {
 
 // ---------- one-shot permission modes (used by the setup guide) ----------
 // --perms prints the current state; --request <mic|speech|screen> asks, then prints the state.
-// Run as a child of Jarvis, so macOS attributes the prompts and grants to Jarvis.
+// Run as a child of Subbalaxmi, so macOS attributes the prompts and grants to Subbalaxmi.
 func permStatus() -> [String: Any] {
     func av(_ s: AVAuthorizationStatus) -> String { s == .authorized ? "granted" : s == .notDetermined ? "unknown" : "denied" }
     func sp(_ s: SFSpeechRecognizerAuthorizationStatus) -> String { s == .authorized ? "granted" : s == .notDetermined ? "unknown" : "denied" }
@@ -1449,38 +1520,38 @@ if args.contains("--test-wake") {
         print("\(got == want ? "ok" : "FAIL") \"\(text)\" -> \(got.map { "\"\($0)\"" } ?? "no wake")")
         if got != want { bad += 1 }
     }
-    check("Hey Jarvis", "")
-    check("Hey Jarvis, open Safari.", "open Safari.")
-    check("hey jarvis open safari", "open safari")
-    check("Hey, Jarvis.", "")
-    check("Hi Jarvis what time is it?", "what time is it?")
-    check("Hey Jervis, open Notes", "open Notes")
-    check("Hey Jarvis's, open Notes", "open Notes")
-    check("Hey Jarvi", "")
-    check("Hey Jar vis, hello", "hello")
-    check("Hey Jars", nil) // two edits away
-    check("That's it. Hey Jarvis, open Mail", "open Mail")
-    check("HEY JARVIS! What's on today?", "What's on today?")
-    check("Hey Jarvis\u{2019} open notes", "open notes")
+    check("Hey Subbalaxmi", "")
+    check("Hey Subbalaxmi, open Safari.", "open Safari.")
+    check("hey subbalaxmi open safari", "open safari")
+    check("Hey, Subbalaxmi.", "")
+    check("Hi Subbalaxmi what time is it?", "what time is it?")
+    check("Hey Subbalakshmi, open Notes", "open Notes")
+    check("Hey Subbalaxmi's, open Notes", "open Notes")
+    check("Hey Subbalaxm", "")
+    check("Hey Subba laxmi, hello", "hello")
+    check("Hey Subba", nil) // too short to be the assistant name
+    check("That's it. Hey Subbalaxmi, open Mail", "open Mail")
+    check("HEY SUBBALAXMI! What's on today?", "What's on today?")
+    check("Hey Subbalaxmi\u{2019} open notes", "open notes")
     check("Hey Travis", nil)
     check("Hey Service", nil)
     check("Hey Harvey", nil)
     check("Hey jars is ready", nil)
-    check("Jarvis is great", nil)
-    check("I told him hey Jarvis", nil)
-    check("Um hey Jarvis, open Mail", "open Mail")
-    check("Okay, hi Jarvis", "")
-    check("The hey Jervis what time is it", "what time is it")
-    check("So I said hey Jarvis", nil)
+    check("Subbalaxmi is great", nil)
+    check("I told him hey Subbalaxmi", nil)
+    check("Um hey Subbalaxmi, open Mail", "open Mail")
+    check("Okay, hi Subbalaxmi", "")
+    check("The hey Subbalakshmi what time is it", "what time is it")
+    check("So I said hey Subbalaxmi", nil)
     check("Hey there", nil)
     check("Hey", nil)
-    check("Hey. Jarvis", nil)
+    check("Hey. Subbalaxmi", nil)
     check("", nil)
     // A later reading of the take that no longer matches the phrase: its words still come off.
     func dropped(_ n: Int, _ text: String, _ want: String) { let got = WakeWord.dropping(n, from: text); print("\(got == want ? "ok" : "FAIL") drop \(n) \"\(text)\" -> \"\(got)\""); if got != want { bad += 1 } }
-    dropped(2, "Hey Jervis, what time is it?", "what time is it?")
-    dropped(2, "Hey Jervis", "")
-    dropped(3, "Um hey Jervis open Mail", "open Mail")
+    dropped(2, "Hey Subbalakshmi, what time is it?", "what time is it?")
+    dropped(2, "Hey Subbalakshmi", "")
+    dropped(3, "Um hey Subbalakshmi open Mail", "open Mail")
     dropped(0, "open Mail", "open Mail")
     // A name of the user's own.
     func named(_ ok: Bool, _ name: String) { let got = WakeWord.setName(name); print("\(got == ok ? "ok" : "FAIL") name \"\(name)\" \(ok ? "taken" : "refused")"); if got != ok { bad += 1 } }
@@ -1493,16 +1564,19 @@ if args.contains("--test-wake") {
     check("Hey Fryday, open Notes", "open Notes")
     check("Hey Fri day, hello", "hello")
     check("Hey Monday", nil)
-    check("Hey Jarvis", nil)
+    check("Hey Subbalaxmi", nil)
     check("Friday is great", nil)
     check("I told him hey Friday", nil)
+    named(true, "Subbu")
+    check("Hey, so boo, goodbye.", "goodbye.")
+    check("Hey, Zubu, go to sleep.", "go to sleep.")
     named(true, "Nova")
     check("Hey Nova, play music", "play music")
     check("Hey Nora", nil) // a short name must be heard exactly
-    named(true, "Jarvis") // the default's own name: back to the default
-    check("Hey Jarvis, open Mail", "open Mail")
+    named(true, "Subbalaxmi") // the default's own name: back to the default
+    check("Hey Subbalaxmi, open Mail", "open Mail")
     named(true, "")
-    check("Hey Jarvis, open Mail", "open Mail")
+    check("Hey Subbalaxmi, open Mail", "open Mail")
     check("Hey Friday", nil)
     exit(bad == 0 ? 0 : 1)
 }
@@ -1698,7 +1772,11 @@ if let i = args.firstIndex(of: "--wake-file"), i + 1 < args.count {
         onError: { e in log("recognition: \(e.localizedDescription)"); report() }
     )
     var r: Recognizer?
-    if #available(macOS 26, *), SpeechTranscriber.isAvailable { r = AnalyzerRecognizer(cb) } else { r = LegacyRecognizer(cb) }
+    if #available(macOS 26, *), SpeechTranscriber.isAvailable {
+        if let i = args.firstIndex(of: "--practice-japanese"), i + 1 < args.count {
+            r = PracticeRecognizer(cb, expected: args[i + 1], commandLocale: nil)
+        } else { r = AnalyzerRecognizer(cb) }
+    } else { r = LegacyRecognizer(cb) }
     guard let r else { emit(["type": "wake_file", "error": "speech recognition unavailable"]); exit(2) }
     let gain = AutoGain()
     while let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1024), (try? file.read(into: buf)) != nil, buf.frameLength > 0 {
@@ -1740,7 +1818,7 @@ Thread.detachNewThread {
         guard let data = line.data(using: .utf8), let msg = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
         switch msg["cmd"] as? String {
         case "cancel": DispatchQueue.main.async { voice.externalCancel() }
-        case "listen": let wait = msg["wait"] as? Double; DispatchQueue.main.async { voice.listenNow(wait: wait) }
+        case "listen": let wait = msg["wait"] as? Double, japanese = msg["japanese"] as? String ?? ""; DispatchQueue.main.async { voice.listenNow(wait: wait, japanese: japanese) }
         // The sidekick is answering (it appears where the cursor is): the listening pill can go.
         case "handoff": DispatchQueue.main.async { voice.wave.handoff() }
         // The sidekick following the cursor in its cursor form, drawn here (buddy.swift) until the page takes it back.
@@ -1754,11 +1832,11 @@ Thread.detachNewThread {
         // The listening pill beside the cursor: off while the notch capsule shows it instead.
         case "pill": if let on = msg["on"] as? Bool { DispatchQueue.main.async { voice.wave.off = !on; if !on { voice.wave.hide() } } }
         case "wake": if let on = msg["on"] as? Bool { DispatchQueue.main.async { voice.setWake(on) } }
-        // The name after "Hey" (empty: Jarvis). Only whether it's custom is logged, never the word.
+        // The name after "Hey" (empty: Subbalaxmi). Only whether it's custom is logged, never the word.
         case "wake_name":
             let word = msg["word"] as? String ?? ""
-            DispatchQueue.main.async { log(WakeWord.setName(word) ? "wake name: \(WakeWord.custom == nil ? "Jarvis" : "custom")" : "wake name refused") }
-        // Jarvis is answering or speaking: don't listen for the phrase (it mustn't wake itself).
+            DispatchQueue.main.async { log(WakeWord.setName(word) ? "wake name: \(WakeWord.custom == nil ? "Subbalaxmi" : "custom")" : "wake name refused") }
+        // Subbalaxmi is answering or speaking: don't listen for the phrase (it mustn't wake itself).
         case "wake_hold": let on = msg["on"] as? Bool == true; DispatchQueue.main.async { voice.wakeHold = on }
         case "mute": if let on = msg["on"] as? Bool { DispatchQueue.main.async { OutputMute.enabled = on; if !on { OutputMute.end() } } }
         // The speech language for takes: a locale id such as "ar-SA", or "auto" / "" for the Mac's own languages.
@@ -1774,7 +1852,7 @@ Thread.detachNewThread {
         default: break
         }
     }
-    // Jarvis quit: never leave the Mac muted.
+    // Subbalaxmi quit: never leave the Mac muted.
     DispatchQueue.main.sync { OutputMute.end() }
     exit(0)
 }

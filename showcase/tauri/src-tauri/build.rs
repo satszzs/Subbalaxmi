@@ -20,7 +20,9 @@ fn build_swift_helper(name: &str) {
     let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets this")).join("binaries");
     std::fs::create_dir_all(&dir).expect("create binaries dir");
     let out = dir.join(format!("jarvis-{name}-{target}"));
-    let status = Command::new("swiftc")
+    let mut compiler = Command::new("swiftc");
+    if let Ok(sdk) = std::env::var("SDKROOT") { compiler.args(["-sdk", &sdk]); }
+    let status = compiler
         .args(["-O", "-swift-version", "5", "-target", &format!("{arch}-apple-macos11.0")])
         // Newer than macOS 11: loaded only where it exists (used behind #available).
         .args(["-Xlinker", "-weak_framework", "-Xlinker", "ScreenCaptureKit", "-o"])

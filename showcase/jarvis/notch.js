@@ -2,28 +2,28 @@
 // of popping up beside the cursor.
 // A black capsule pours out of the notch (it starts exactly the notch's size, so it reads as the notch itself
 // growing), spreads sideways with a little spring, and drops open when there's something to read. When the turn is
-// over it folds back the same way and disappears into the notch. Inside: a small live JARVIS globe (jarvis.js, the
+// over it folds back the same way and disappears into the notch. Inside: a small live beagle face (jarvis.js, the
 // same renderer as the sidekick), what it's doing, and the reply as it streams.
 // Two styles (R.notch.style): 'drop' (the default) is a capsule that pours out of the notch like water, a liquid
 // neck stretching and splitting off with a couple of droplets, floats just under the notch and plays with the cursor
 // (the lens watches it, a click folds the reply away or opens it again), then rises back and melts
 // into the notch the same way. 'spread' widens sideways out of the notch instead.
-// The lens shows whichever look is picked (JARVIS's globe, a person, or Jarvis blob). While it speaks, a true
+// The lens shows whichever look is picked (SUBBALAXMI's globe, a person, or Subbalaxmi blob). While it speaks, a true
 // waveform of its own voice (voice-out.js samples) runs in the status slot; while it listens, one that follows the mic.
 // Screens without a notch get the same capsule hanging from the top edge, with nothing to hide in at rest.
-// The overlay is click-through, so the host asks Jarvis.notchHit(x, y) whether the cursor is over it.
-// API: Jarvis.notch.enabled (set by the host from the setting) .active .listen() .level(v) .heard(text) .think(text)
+// The overlay is click-through, so the host asks Subbalaxmi.notchHit(x, y) whether the cursor is over it.
+// API: Subbalaxmi.notch.enabled (set by the host from the setting) .active .listen() .level(v) .heard(text) .think(text)
 //      .tool(label) .text(chunk) .done({ speech }) .fail(message) .say(text) .prompt(question, choices, onChoose)
 //      .close() .rect()
 (() => {
-  const R = window.Jarvis;
+  const R = window.Subbalaxmi;
   if (typeof document === 'undefined' || !R) return;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   // ---------- look ----------
-  const INK = '#dcfff6', ACCENT = '#78ffe2';
-  // The LED levels JARVIS is drawn in (12-sidekick.js), level 0 never drawn here: the capsule is the dark.
-  const PAL = [null, 'rgb(14,92,96)', 'rgb(40,196,184)', 'rgb(120,255,226)', 'rgb(230,255,250)'];
+  const INK = '#fff5e6', ACCENT = '#e7b878';
+  // The LED levels SUBBALAXMI is drawn in (12-sidekick.js), level 0 never drawn here: the capsule is the dark.
+  const PAL = [null, 'rgb(100,66,42)', 'rgb(200,138,75)', 'rgb(231,184,120)', 'rgb(255,245,230)'];
   const L = PAL.length - 1;
   // Fillet where the capsule meets the top edge, flowing into the screen like the notch's own corners.
   const FILLET = 9;
@@ -42,7 +42,7 @@
   /* Centred by its left edge (the host sets it from var(--w)), never a percentage translate: WebKit freezes those at
      the size an animation started at, so it came out off-centre. Squash and hover scale are set by the frame loop for
      the same reason (no animation handed to the GPU). */ background: #000; color: var(--ink); border-radius: 0 0 var(--r) var(--r);
-  font: 400 12.5px/20px "Martian Mono", "Jarvis Arabic", ui-monospace, Menlo, monospace;
+  font: 400 12.5px/20px "Martian Mono", "Subbalaxmi Arabic", ui-monospace, Menlo, monospace;
   pointer-events: none; visibility: hidden; contain: layout style;
   transition: --w .46s cubic-bezier(.22, 1, .36, 1), --h .4s cubic-bezier(.22, 1, .36, 1), --r .4s cubic-bezier(.22, 1, .36, 1),
     top .6s cubic-bezier(.3, 1.35, .5, 1), box-shadow .35s ease, --glow-a .6s ease, --glow-b .6s ease; }
@@ -127,7 +127,7 @@
 .nc[data-mode="error"] { --glow-a: #ffcf86; --glow-b: #ff6a2f; }
 @property --glow-a { syntax: '<color>'; inherits: true; initial-value: #6fd6ff; }
 @property --glow-b { syntax: '<color>'; inherits: true; initial-value: #2a6bff; }
-.nc-mark { flex: none; color: #fff; font: 800 15px/1 "Doto", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace;
+.nc-mark { flex: none; color: #fff; font: 800 15px/1 "Doto", "Martian Mono", "Subbalaxmi Arabic", ui-monospace, monospace;
   letter-spacing: .02em; text-shadow: 0 0 10px rgba(0, 30, 90, .55); white-space: nowrap; }
 .nc:not(.drop) .nc-globe { order: -1; }
 .nc:not(.drop) .nc-status { margin-left: auto; }
@@ -175,21 +175,21 @@
    system draws it over the content (macOS's default) or beside it; the words keep the same width either way. */
 .nc-text { --sb: 12px; margin: 0 calc(-1 * var(--sb)) 0 0; padding-right: var(--sb); box-sizing: border-box; scrollbar-gutter: stable;
   max-height: ${MAX_BODY}px; overflow: hidden auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);
-  scrollbar-width: thin; scrollbar-color: rgba(120,255,226,.35) transparent;
+  scrollbar-width: thin; scrollbar-color: rgba(231,184,120,.35) transparent;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
 /* Long replies scroll (wheel or trackpad); the edges fade only where there's more to see. */
 .nc-text::-webkit-scrollbar { width: 6px; }
-.nc-text::-webkit-scrollbar-thumb { background: rgba(120,255,226,.35); border-radius: 3px; }
+.nc-text::-webkit-scrollbar-thumb { background: rgba(231,184,120,.35); border-radius: 3px; }
 .nc-text::-webkit-scrollbar-track { background: transparent; }
 .nc-text.top { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%); }
 .nc-text.end { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px); }
 .nc-text.short, .nc-text.top.end { -webkit-mask-image: none; }
 .nc-heard { color: var(--ink-3); }
 /* Each line is its own paragraph with its own direction (Arabic and Hebrew run right to left, in the Arabic font). */
-.nc-line:dir(rtl) { font-family: "Jarvis Arabic RTL", "Martian Mono", "Jarvis Arabic", ui-monospace, Menlo, monospace; }
+.nc-line:dir(rtl) { font-family: "Subbalaxmi Arabic RTL", "Martian Mono", "Subbalaxmi Arabic", ui-monospace, Menlo, monospace; }
 .nc-choices { display: flex; gap: 8px; margin-top: 12px; }
 .nc-choices button { font: inherit; letter-spacing: inherit; border-radius: 999px; padding: 4px 14px; cursor: pointer;
-  border: 1px solid rgba(120,255,226,.45); background: transparent; color: var(--ink); }
+  border: 1px solid rgba(231,184,120,.45); background: transparent; color: var(--ink); }
 .nc-choices button:first-child { background: var(--accent); border-color: var(--accent); color: #000; }
 .nc-choices button.sel { outline: 2px solid var(--ink); outline-offset: 2px; }
 .nc-choices button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -214,7 +214,7 @@
   sr.setAttribute('role', 'status');
   const announce = (t) => { sr.textContent = ''; setTimeout(() => { sr.textContent = String(t ?? '').replace(/\*\*|__|`|^#+\s*/gm, ''); }, 60); };
   el.innerHTML = '<div class="nc-skin" aria-hidden="true"><i class="nc-glow l"></i><i class="nc-glow r"></i></div>'
-    + '<div class="nc-row"><span class="nc-mark">JARVIS</span><canvas class="nc-globe" aria-hidden="true"></canvas>'
+    + '<div class="nc-row"><span class="nc-mark">SUBBALAXMI</span><canvas class="nc-globe" aria-hidden="true"></canvas>'
     + '<div class="nc-status"><canvas class="nc-wave" aria-hidden="true"></canvas><span class="nc-label"></span></div></div>'
     + '<div class="nc-body"><p class="nc-text"></p><div class="nc-choices" hidden></div></div>';
   // The goo: blurred, then its alpha thresholded, so shapes that touch melt into one (metaballs). The notch, a tongue,
@@ -475,7 +475,7 @@
   // It takes clicks only while it has buttons or something to read (hovering keeps it open).
   const hot = (on) => el.classList.toggle('hot', !!on);
 
-  // ---------- the globe ----------
+  // ---------- the live companion ----------
   const CELLS = 28;
   const gctx = globe.getContext('2d');
   const drawGlobe = (dt) => {
@@ -499,9 +499,13 @@
     jst.brow = st.mode === 'think' || st.mode === 'tool' ? 'raised' : null;
     const k = { put, L, th: () => 0 };
     const person = R.people?.[st.look];
-    // The lens shows whoever was picked: a person (head and shoulders), else JARVIS's globe (the blob only without jarvis.js).
+    // The lens shows whoever was picked: a person (head and shoulders), else Subbalaxmi's beagle face.
     if (person) person.body(k, CELLS / 2 - 0.5, CELLS / 2 + 3, 10, jst);
-    else if (R.jarvis) R.jarvis.body(k, CELLS / 2 - 0.5, CELLS / 2 - 0.5, 10.5, jst);
+    else if (R.beagle) {
+      jst.bark = (R.barkUntil ?? 0) > performance.now();
+      gctx.save(); gctx.scale(globe.width / 100, globe.height / 100);
+      R.beagle.paint(gctx, jst); gctx.restore(); return;
+    }
     else blob(put, jst);
     for (const [k, l] of buf) {
       gctx.fillStyle = PAL[clamp(l, 1, L)];
@@ -509,7 +513,7 @@
     }
   };
 
-  // The original Jarvis in the lens: a glowing goo blob that breathes and talks, two dark eyes that blink and look.
+  // The original Subbalaxmi in the lens: a glowing goo blob that breathes and talks, two dark eyes that blink and look.
   const blob = (put, s) => {
     const c = CELLS / 2 - 0.5, v = s.voice ?? (s.mode === 'listen' ? s.heard * 0.6 : 0);
     const rx = 9 + v * 1.4, ry = 8.2 - v * 0.6 + 0.3 * Math.sin(s.t * 2.2), cy = c + 1.5;
@@ -774,8 +778,8 @@
   R.notch = {
     enabled: false,
     get style() { return drop() ? 'drop' : 'spread'; },
-    // The name on the capsule: the look's own (JARVIS, Sarah, …).
-    set name(v) { $('.nc-mark').textContent = String(v || 'JARVIS'); if (st.open) apply(shape); },
+    // The name on the capsule: the look's own (SUBBALAXMI, Sarah, …).
+    set name(v) { $('.nc-mark').textContent = String(v || 'SUBBALAXMI'); if (st.open) apply(shape); },
     // The look in the lens: 'jarvis' (also for any look that's gone) or a person ('sarah', 'adrian', 'rita', 'ultren', 'glayos').
     set look(v) { st.look = String(v || 'jarvis'); jst.swing = null; },
     set style(v) {

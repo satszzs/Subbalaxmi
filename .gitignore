@@ -29,3 +29,13 @@ node_modules/
 dist/
 target/
 showcase/tauri/sidecar/coverage/
+
+# Private Sound continuation; the app uses the WAV only.
+assets/subbalaxmi/audio/*.dat
+
+# Local development handoffs and runtime data
+/RESUME.md
+/INTEGRATION_PLAN.md
+/Data/
+/Subbalaxmi/Data/
+/release-local/

@@ -1,8 +1,10 @@
 // Tiny chiptune sound kit, synthesised live with Web Audio. Soft pulse and triangle voices through
 // one quiet master and a low-pass, so nothing is shrill. Silent until the first click or key press.
 (() => {
-  const R = window.Jarvis;
+  const R = window.Subbalaxmi;
   const KEY = 'jarvis-sound';
+  const whineUrl = new URL('audio/whine.wav', document.currentScript.src).href;
+  let whineBuffer = null, whineLoading = null, lastDog = -Infinity;
   const NOTE = { C5: 523.25, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5, E6: 1318.5, G6: 1568 };
   const GAP = { hop: 0.12, stomp: 0.2, bonk: 0.14, pip: 0.08, snore: 1, blip: 0.05, tick: 0.2, key: 0.03, scribble: 0.06, ping: 0.08 };
   let live = null, enabled = true, unlocked = false;
@@ -140,12 +142,20 @@
   R.sfx = {
     names: Object.keys(SOUNDS),
     play(name, arg) {
-      const fn = SOUNDS[name];
-      if (!fn || !enabled || !unlocked || !live || live.ac.state !== 'running') return;
+      if (!SOUNDS[name] || !enabled || !unlocked || !live || live.ac.state !== 'running') return;
+      // A few quiet whines replace electronic blips. Text typing and animation frames stay silent.
+      if (!['boop', 'hmm', 'error', 'listen', 'heard', 'yawn', 'wake'].includes(name)) return;
       const now = live.ac.currentTime;
-      if (now - (last[name] ?? -1) < (GAP[name] ?? 0.09)) return;
-      last[name] = now;
-      fn(live, now + 0.005, arg);
+      if (now - lastDog < 2 || (!['listen', 'heard'].includes(name) && Math.random() > 0.35)) return;
+      lastDog = now;
+      whineLoading ??= fetch(whineUrl).then((r) => { if (!r.ok) throw new Error('Missing dog sound'); return r.arrayBuffer(); }).then((bytes) => live.ac.decodeAudioData(bytes));
+      whineLoading.then((buffer) => {
+        if (!enabled || !live || live.ac.state !== 'running') return;
+        whineBuffer = buffer;
+        const source = live.ac.createBufferSource(), gain = live.ac.createGain();
+        source.buffer = whineBuffer; gain.gain.value = 0.65;
+        source.connect(gain); gain.connect(live.ac.destination); source.start();
+      }).catch(() => { whineLoading = null; });
     },
     // Offline render, used to check length and loudness of each sound.
     async render(name, secs = 1.2, arg) {

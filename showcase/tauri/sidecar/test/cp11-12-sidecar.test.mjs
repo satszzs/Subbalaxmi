@@ -47,12 +47,12 @@ function start() {
   };
 }
 const isState = (m) => m.type === 'onboard' && m.msg?.kind === 'state';
-const config = () => JSON.parse(fs.readFileSync(path.join(data, 'Jarvis', 'Data', 'settings.json'), 'utf8'));
+const config = () => JSON.parse(fs.readFileSync(path.join(data, 'Subbalaxmi', 'Data', 'settings.json'), 'utf8'));
 const settle = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 // Polls settings.json until `pred` holds (saves can be debounced; a fixed sleep is flaky on a slow CI runner).
 async function saved(pred, what) {
   for (let i = 0; i < 200; i++) { try { if (pred(config())) return config(); } catch {} await settle(50); }
-  assert.fail(`${what}: settings.json is ${fs.existsSync(path.join(data, 'Jarvis', 'Data', 'settings.json')) ? JSON.stringify(config()) : 'missing'}`);
+  assert.fail(`${what}: settings.json is ${fs.existsSync(path.join(data, 'Subbalaxmi', 'Data', 'settings.json')) ? JSON.stringify(config()) : 'missing'}`);
 }
 async function hello(s) { const from = s.out.length; s.send({ type: 'ob_hello' }); return (await s.next(isState, 'ob_hello state', from)).msg; }
 
@@ -129,7 +129,8 @@ try {
     const after = await s.next((m) => isState(m) && m.msg.apikey.find((p) => p.id === 'anthropic')?.connected, 'CP-12: connected in state', from);
     assert.ok(after.msg.apikey.find((p) => p.id === 'anthropic').connected, 'CP-12: the provider shows as connected');
     await settle();
-    const authFile = path.join(home, '.gg', 'auth.json');
+    const authFile = path.join(data, 'Subbalaxmi', 'Data', 'auth.json');
+    assert.equal(fs.existsSync(path.join(home, '.gg', 'auth.json')), false, 'personal assistant never writes another app credential store');
     const stored = fs.readFileSync(authFile, 'utf8');
     assert.ok(stored.includes(FAKE_KEY), 'CP-12: the key is in the key store');
     assert.ok(!stored.includes(`  ${FAKE_KEY}`), 'CP-12: trimmed before saving');
@@ -144,7 +145,7 @@ try {
 
     const leaks = [['stdout', s.raw], ['stderr', s.err], ['restart stdout', again.raw], ['restart stderr', again.err]];
     const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])) : []);
-    for (const f of walk(data)) leaks.push([path.relative(home, f), fs.readFileSync(f, 'latin1')]);
+    for (const f of walk(data).filter((f) => f !== authFile)) leaks.push([path.relative(home, f), fs.readFileSync(f, 'latin1')]);
     for (const [where, text] of leaks) assert.ok(!text.includes(FAKE_KEY), `CP-12: no key in ${where}`);
   }
 
@@ -153,16 +154,16 @@ try {
   {
     const s = start();
     await hello(s);
-    const before = fs.readFileSync(path.join(home, '.gg', 'auth.json'), 'utf8');
+    const before = fs.readFileSync(path.join(data, 'Subbalaxmi', 'Data', 'auth.json'), 'utf8');
     s.send({ type: 'ob_apikey', provider: 'openai', key: '   ' }); await settle(500);
-    assert.equal(fs.readFileSync(path.join(home, '.gg', 'auth.json'), 'utf8'), before, 'CP-12: a blank key saves nothing');
+    assert.equal(fs.readFileSync(path.join(data, 'Subbalaxmi', 'Data', 'auth.json'), 'utf8'), before, 'CP-12: a blank key saves nothing');
     const BAD = 'bad key with spaces';
     const from = s.out.length;
     s.send({ type: 'ob_geminikey', key: BAD });
     const said = await s.next((m) => m.type === 'onboard' && m.msg?.kind === 'fish' && m.msg.ok === false, 'CP-12: bad voice key refused', from);
     assert.match(said.msg.error, /doesn't look like a Gemini key/, 'CP-12: a malformed key gets a fix-it message');
     await settle();
-    const secretsFile = path.join(data, 'Jarvis', 'Data', 'test-secrets.json');
+    const secretsFile = path.join(data, 'Subbalaxmi', 'Data', 'test-secrets.json');
     assert.ok(!fs.existsSync(secretsFile) || !fs.readFileSync(secretsFile, 'utf8').includes(BAD), 'CP-12: a refused key is not stored');
     assert.ok(!(await hello(s)).geminiKey, 'CP-12: Gemini voice stays without a key');
     await s.stop();

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createWebFetchTool, createWebSearchTool, runSideWebSearch, runSideWebSearchViaClaudeCode } from '@kenkaiiii/ggcoder/web';
 import { z } from 'zod';
 import { parseSipsSize, readProblem, rematch, sameBounds, shotFits, shotMap, shotProblem, shotUnits, snapRect, toScreen } from './pointing.mjs';
-import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkRead, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from './safety.mjs';
+import { ASK, BLOCK, checkSatslanRead, checkSatslanPhraseWrite, checkLink, checkDrawAction, checkFetch, checkOpen, checkRead, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from './safety.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from './draw.mjs';
 import { plain } from './intro.mjs';
 import { linuxSession, seesPointer } from './platform.mjs';
@@ -255,8 +255,8 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null }) {
-  // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
+export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Subbalaxmi isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null }) {
+  // Relative paths (and run_command) start in workdir: ~/Subbalaxmi for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
   // secondbrain.mjs), so `grep x _context/…` finds the same notes read_file does. Its read-only folders still hold.
   // readOnly: folders write_file and run_command never change (the second brain's _raw, safety.mjs).
@@ -297,7 +297,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     };
   }
   async function hands(...args) {
-    if (!HANDS) throw new Error('This needs the Jarvis app.');
+    if (!HANDS) throw new Error('This needs the Subbalaxmi app.');
     // Acting in an app may take the real cursor: meanwhile clicks go through the overlay, even where the Sidekick or
     // its bubble sits on the spot being clicked.
     const acting = args[0] === 'act';
@@ -318,7 +318,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       if (process.platform === 'darwin' && /Accessibility/i.test(res.error ?? '')) {
         // Open the exact Settings pane (once a minute at most) so the fix is one click away.
         if (Date.now() - axNudged > 60_000) { axNudged = Date.now(); openUrl('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); }
-        throw new Error('Accessibility is off for Jarvis, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Jarvis there, then ask again. Tell the user exactly that, briefly.');
+        throw new Error('Accessibility is off for Subbalaxmi, so I can\'t read or control other apps yet. I just opened System Settings → Privacy & Security → Accessibility: switch on Subbalaxmi there, then ask again. Tell the user exactly that, briefly.');
       }
       // What an act plan did before it stopped, in the helper's words.
       throw Object.assign(new Error(res.error || 'That did not work.'), Array.isArray(res.done) ? { done: res.done } : {});
@@ -349,7 +349,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
   // The helper's screenshot: one window or app (even behind others), or the screen; shrunk by the helper itself.
   async function handsShot(file, t) {
     const spec = t === 'screen' || t === 'front' || t.startsWith('window:') ? t : `app:${t}`;
-    // Shot straight away, with nothing played on screen (Jarvis only shows a "looking" tag).
+    // Shot straight away, with nothing played on screen (Subbalaxmi only shows a "looking" tag).
     // 1568 px is Claude's own cap; a bigger image gets shrunk again and its coordinates drift. The helper shrinks it
     // itself and says the final size; an older helper doesn't, so sips does it here.
     const res = await hands('capture', file, spec, '1568');
@@ -565,7 +565,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
         return ocrFind(where, find);
       },
       async findText(find) {
-        if (!HANDS) throw new Error('Finding words on screen needs the Jarvis app; take a screenshot and give x, y instead.');
+        if (!HANDS) throw new Error('Finding words on screen needs the Subbalaxmi app; take a screenshot and give x, y instead.');
         // Text read off the screen: one match, or where each of several is, so the right one can be picked with within.
         const readOne = async () => {
           const all = await this.textAll(find);
@@ -590,7 +590,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
         }
       },
       async id(n) {
-        if (!HANDS) throw new Error('read_window ids need the Jarvis app; give x, y from a screenshot instead.');
+        if (!HANDS) throw new Error('read_window ids need the Subbalaxmi app; give x, y from a screenshot instead.');
         live ??= await liveControls(spec);
         const c = live(n);
         if (c.offscreen) throw new Error(`"${c.label || c.role}" is further down the page. Use its text instead; that scrolls to it.`);
@@ -664,7 +664,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       else if (m.kind === 'open') { await tools.find((x) => x.name === 'open').execute({ target: m.url }); }
       else if (m.kind === 'handoff') onHandoff(m.task || m.text || m.label || 'a task');
       else if (m.kind === 'type') {
-        if (!HANDS) throw new Error('Typing into apps needs the Jarvis app.');
+        if (!HANDS) throw new Error('Typing into apps needs the Subbalaxmi app.');
         const src = m.at.src, app = t === 'front' || t === 'screen' ? {} : { app: t };
         const steps = src.text != null ? [{ do: 'fill', field: src.text, text: m.text }]
           : src.id != null ? [{ do: 'click', id: m.at.live }, { do: 'type', text: m.text }]
@@ -688,7 +688,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     const voice = (line) => { const v = speak(line); if (v === 'later') later = true; return !!v; };
     // Clicks and hovers in other apps can't be seen here (Wayland): the beats play one after another instead.
     const beats = (args.beats ?? []).map((b) => (POINTER_OK || !b.wait ? b : { ...b, wait: undefined }));
-    if (beats.some((b, i) => b !== (args.beats ?? [])[i])) notes.push("This desktop doesn't let Jarvis see clicks in other apps, so the beats played one after another instead of waiting for clicks.");
+    if (beats.some((b, i) => b !== (args.beats ?? [])[i])) notes.push("This desktop doesn't let Subbalaxmi see clicks in other apps, so the beats played one after another instead of waiting for clicks.");
     for (const e of edits) if (e.do !== 'clear' && !parts.has(e.part)) throw new Error(`There's no ${e.part} on screen now${parts.ids.length ? ` (there is: ${parts.describe()})` : ' (nothing is drawn)'}. Draw it again instead.`);
     // A new drawing in a later request replaces the old one (cards too), unless it's editing what's there or keeps
     // the cards (the user asked to keep them up, #113).
@@ -821,6 +821,61 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
 
   const tools = [
     {
+      name: 'satslan_progress',
+      description: 'Read Satslan language practice progress and up to a few due phrases, to help the user practise conversation. Open Satslan only when explicitly asked. Never claim pronunciation was automatically graded.',
+      parameters: z.object({ language: z.string().max(16).optional() }),
+      execute: async ({ language }) => {
+        const url = 'http://127.0.0.1:4317/api/state';
+        allowed(checkSatslanRead(url, 'GET'));
+        let res;
+        try { res = await fetch(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(5000) }); }
+        catch { return 'Satslan is not reachable. Ask the user to open Satslan, then try again.'; }
+        if (!res.ok) return 'Satslan could not provide practice progress.';
+        const data = await res.json();
+        if (!Array.isArray(data.phrases) || !data.progress || !data.queues) return 'Satslan returned an unexpected response.';
+        const input = String(language ?? '').trim().toLocaleLowerCase();
+        const found = input ? (data.languages ?? []).find((l) => [l.code, l.name, l.native].some((v) => String(v ?? '').toLocaleLowerCase() === input)) : null;
+        if (input && !found) return 'That language is not listed in Satslan. Ask the user which learning language to practise.';
+        const code = found?.code;
+        const ids = new Set(code ? (data.queues[code] ?? []) : Object.values(data.queues).flat());
+        const phrases = data.phrases.filter((p) => ids.has(p.id) && (!code || p.language === code)).slice(0, 5).map((p) => ({ cardId: p.id, source: p.english, translation: p.target, sourceLanguage: p.sourceLanguage, learningLanguage: p.language }));
+        return JSON.stringify({ mainLanguage: data.learnerLanguage, requestedLanguage: found?.name ?? null, progress: data.progress, dueCount: ids.size, phrases });
+      },
+    },
+    {
+      name: 'satslan_show_phrase',
+      description: 'During language practice, show the chosen Satslan phrase on its practice screen before asking the user to repeat. Use a cardId returned by satslan_progress. Only call when the user requests visual practice.',
+      parameters: z.object({ cardId: z.string().regex(z.regexes.uuid()) }),
+      execute: async ({ cardId }) => {
+        const url = `http://127.0.0.1:4317/#subbu-practice=${cardId}`;
+        allowed(checkLink(url));
+        openUrl(url);
+        return 'Requested Satslan practice screen in the browser. The user can complete their review there.';
+      },
+    },
+    {
+      name: 'satslan_save_phrase',
+      description: 'Save exactly a phrase the user explicitly asks you to add to Satslan. Supply the phrase as spoken and its source language and desired learning language. If unclear, ask the user. Do not invent or automatically save phrases.',
+      parameters: z.object({ phrase: z.string().min(1).max(700), sourceLanguage: z.string().min(2).max(50), learningLanguage: z.string().min(2).max(50) }),
+      execute: async ({ phrase, sourceLanguage, learningLanguage }) => {
+        const readUrl = 'http://127.0.0.1:4317/api/state', writeUrl = 'http://127.0.0.1:4317/api/phrases';
+        allowed(checkSatslanRead(readUrl, 'GET')); allowed(checkSatslanPhraseWrite(writeUrl, 'POST'));
+        try {
+          const response = await fetch(readUrl, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+          if (!response.ok) return 'Satslan is not available; open it and try again.';
+          const data = await response.json();
+          const resolve = (name) => (data.languages ?? []).find((l) => [l.code, l.name, l.native].some((v) => String(v ?? '').toLocaleLowerCase() === name.trim().toLocaleLowerCase()))?.code;
+          const source = resolve(sourceLanguage), target = resolve(learningLanguage);
+          if (!source || !target || source === target) return 'Ask which different source and learning languages the user wants.';
+          if (typeof data.token !== 'string') return 'Satslan could not authorize phrase saving.';
+          const result = await fetch(writeUrl, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/json', 'X-SA-Lan': data.token }, body: JSON.stringify({ english: phrase.trim(), sourceLanguage: source, language: target, kind: 'phrase', topic: 'My life' }) });
+          if (!result.ok) return 'Satslan could not save that phrase; do not say it was saved.';
+          const saved = await result.json();
+          return saved.duplicate ? 'That phrase is already in Satslan.' : 'The requested phrase was saved in Satslan for preparation.';
+        } catch { return 'Satslan could not be reached; open it and try again.'; }
+      },
+    },
+    {
       name: 'take_screenshot',
       description: "Look at the user's screen. target: 'front' = just the window they're working in (best default when they say 'this' or 'here'), an app name like 'browser', 'Safari', 'Figma' or 'Notes' (works even if it's hidden behind other windows), 'window:<id>' from list_windows, or 'screen' for everything.",
       parameters: z.object({ target: z.string().optional() }), execute: screenshot,
@@ -940,7 +995,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     ] : []),
     {
       name: 'draw',
-      description: `Draw on the user's screen while you talk. Your Jarvis turns into its cursor and draws with its tip, each beat's marks paced to its spoken line (also shown as a caption). One call holds a whole explanation or walkthrough.
+      description: `Draw on the user's screen while you talk. Your Subbalaxmi turns into its cursor and draws with its tip, each beat's marks paced to its spoken line (also shown as a caption). One call holds a whole explanation or walkthrough.
 beats: [{say, marks, wait?}]. say: one short line, under 20 words, spoken and captioned while that beat's marks draw, so your reply after draw never repeats or rephrases it (no restating the steps). Keep 1 to 4 marks per beat, in the order you mention them.
 Places (at, to, tie), best first: {text: the exact words shown on screen} (exact bounds, scrolls to it; target 'screen' searches every app; also words inside paragraphs, text in images or canvases, and a single character, which matches case); add every: true to mark every place that text appears (each letter s, each mention of a word), one mark per place, and within: {x, y, w, h} (screenshot pixels, x, y the centre) to keep to one part of the screen (every s in one sentence); {id} from read_window, for controls without words; {x, y, w, h} pixels in your latest screenshot, for icons, shapes and areas without words: x, y is the thing's centre, and w, h its whole width and height; the box is then fitted to what's really drawn there, so a close guess is enough.
 Which mark: one control they should click: target (with wait 'click' in a walkthrough); one thing to notice: ring (follows its shape; r sets the corner radius); a small spot or icon: point; a region or panel: frame; key words: underline (outdated ones: strike); right or wrong: check, cross; order of steps: num; a name beside something: label (text) or label on any mark; how two things relate: connect (at → to; flow: true runs moving dots along it, for something that travels or keeps happening); an odd-shaped group: trace (points); scroll here: scroll (dir); one thing above all else: spotlight (sparingly); something to hover: hover with wait 'hover'; big words: write (text, size).

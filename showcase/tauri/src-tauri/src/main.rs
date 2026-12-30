@@ -33,6 +33,8 @@ use voice::{init_hotkeys, set_esc, set_hotkey, start_voice, stop_voice, to_voice
 static GENERATION: AtomicUsize = AtomicUsize::new(0);
 /// The overlay window the sidekick lives in. It moves to whichever screen the cursor is on.
 static SIDEKICK_OVERLAY: Mutex<Option<String>> = Mutex::new(None);
+/// The beagle may roam between displays only when its page reports an idle, visible pet.
+static PET_READY: AtomicBool = AtomicBool::new(false);
 /// The setup guide is open: voice events go to it (for the "try it" test) instead of the agent.
 static ONBOARDING: AtomicBool = AtomicBool::new(false);
 const ONBOARDING_LABEL: &str = "onboarding";
@@ -84,7 +86,7 @@ static TYPING: AtomicBool = AtomicBool::new(false);
 static INK_WAIT: AtomicBool = AtomicBool::new(false);
 /// The type-to-ask pair as tap.rs bits (0: none, as on Wayland): a quick tap of it opens the text field by the cursor.
 static WRITE_CHORD: AtomicU8 = AtomicU8::new(0);
-/// The cursor is over something clickable in an overlay (a card, its buttons): a click there is on Jarvis, not the app below.
+/// The cursor is over something clickable in an overlay (a card, its buttons): a click there is on Subbalaxmi, not the app below.
 pub(crate) static OVERLAY_HOT: AtomicBool = AtomicBool::new(false);
 
 fn is_overlay(label: &str) -> bool {
@@ -129,7 +131,7 @@ fn to_onboarding(app: &AppHandle, msg: &Value) {
 
 // ---------- commands called by the page ----------
 
-/// Jarvis came on screen in this overlay (on), or left it: Esc is held only meanwhile.
+/// Subbalaxmi came on screen in this overlay (on), or left it: Esc is held only meanwhile.
 #[tauri::command]
 fn esc_watch(app: AppHandle, window: WebviewWindow, on: bool) {
     let label = window.label().to_owned();
@@ -237,7 +239,7 @@ fn other_input_down() -> bool {
     false
 }
 
-/// Windows: leaves an overlay out of every capture, so Jarvis never shows up in its own screenshots, area snaps
+/// Windows: leaves an overlay out of every capture, so Subbalaxmi never shows up in its own screenshots, area snaps
 /// or the pictures it reads text from.
 #[cfg(target_os = "windows")]
 fn exclude_from_capture(w: &WebviewWindow) {
@@ -249,6 +251,12 @@ fn exclude_from_capture(w: &WebviewWindow) {
     if let Ok(h) = w.hwnd() {
         unsafe { SetWindowDisplayAffinity(h.0 as isize, 0x11) };
     }
+}
+
+/// Only this app's overlay can report that the visible pet is free to roam.
+#[tauri::command]
+fn pet_activity(window: WebviewWindow, ready: bool) {
+    if is_overlay(window.label()) { PET_READY.store(ready, Ordering::Relaxed); }
 }
 
 /// Cursor entered or left something clickable: flip click-through.
@@ -345,7 +353,7 @@ fn set_typing(app: AppHandle, window: WebviewWindow, on: bool) {
         if !linux::unmanaged_overlay() {
             linux::activate(&window);
         }
-        // Opened from a hotkey (e.g. after an area snap), Jarvis isn't the active app and macOS 14+
+        // Opened from a hotkey (e.g. after an area snap), Subbalaxmi isn't the active app and macOS 14+
         // ignores plain focus requests, so make the overlay key directly, then ask to activate.
         #[cfg(target_os = "macos")]
         if let Ok(p) = window.ns_window() {
@@ -483,7 +491,7 @@ async fn perm_request(kind: String) -> Value {
 #[tauri::command]
 fn open_settings(pane: String) {
     const PANES: [&str; 6] = ["Privacy_Microphone", "Privacy_SpeechRecognition", "Privacy_ScreenCapture", "Privacy_FilesAndFolders", "Privacy_AllFiles", "Privacy_Accessibility"];
-    // explorer hands ms-settings: links to the Settings app. Taskbar: where Jarvis' tray icon is switched on.
+    // explorer hands ms-settings: links to the Settings app. Taskbar: where Subbalaxmi' tray icon is switched on.
     if cfg!(windows) && (pane == "privacy-microphone" || pane == "taskbar") {
         let _ = hide_console(&mut Command::new("explorer")).arg(format!("ms-settings:{pane}")).spawn();
         return;
@@ -516,7 +524,7 @@ async fn screen_check() -> Value {
 }
 
 /// Shows the hands helper's panel under System Settings for one Privacy pane ("accessibility" or
-/// "screen"): Jarvis' icon to drag into the list, in case macOS left it out. Any other kind just
+/// "screen"): Subbalaxmi' icon to drag into the list, in case macOS left it out. Any other kind just
 /// closes it. The helper waits for Settings to open and leaves once its stdin (held here) closes.
 #[tauri::command]
 fn perm_guide(app: AppHandle, kind: Option<String>) {
@@ -525,7 +533,7 @@ fn perm_guide(app: AppHandle, kind: Option<String>) {
     {
         let Some(kind) = kind.filter(|k| k == "accessibility" || k == "screen") else { return };
         let Some(bin) = helper_binary("jarvis-hands") else { return };
-        // The Jarvis.app around this binary; a dev build has none, so the panel shows text only.
+        // The Subbalaxmi.app around this binary; a dev build has none, so the panel shows text only.
         let bundle = std::env::current_exe()
             .ok()
             .and_then(|e| e.ancestors().find(|p| p.extension().is_some_and(|x| x == "app")).map(|p| p.to_string_lossy().into_owned()))
@@ -657,20 +665,20 @@ fn intro_at_tray(app: &AppHandle, tray: Option<tauri::Rect>, text: &str) {
 
 // ---------- menu bar icon ----------
 
-/// The "Wave" icon: the Sidekick waving a floating mitt, as a 12×12 LED grid.
+/// Subbalaxmi's floppy-eared beagle face as a small template for the menu bar.
 const TRAY_ART: [&str; 12] = [
-    "............",
-    "..........#.",
-    ".........###",
-    "..........#.",
-    "..####......",
-    ".######.....",
-    "##.##.##....",
-    "##.##.##....",
-    "########....",
-    ".######.....",
-    "..####......",
-    "............",
+    "..########..",
+    ".##########.",
+    "###......###",
+    "###.#..#.###",
+    "###......###",
+    "###..##..###",
+    "###...#..###",
+    ".##.####.##.",
+    ".##......##.",
+    "..##....##..",
+    "....####....",
+    ".....##.....",
 ];
 
 /// Renders the grid as LED dots (2 px on a 3 px pitch, 36 px = 18 pt at 2x). Black on transparent, used
@@ -755,13 +763,13 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
         Some(w) => w,
         None => {
             let b = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("panel/index.html".into()))
-                .title("Jarvis")
+                .title("Subbalaxmi")
                 .inner_size(PANEL_W, PANEL_H)
                 .resizable(false)
                 .maximizable(false)
                 .minimizable(false)
                 .decorations(false)
-                // macOS: the first click acts even while another app is active, instead of only activating Jarvis.
+                // macOS: the first click acts even while another app is active, instead of only activating Subbalaxmi.
                 .accept_first_mouse(true)
                 .always_on_top(true)
                 .skip_taskbar(true)
@@ -884,7 +892,7 @@ fn set_panel_position(w: &WebviewWindow, x: f64, y: f64, _s: f64) {
 
 // ---------- setup guide window ----------
 
-/// While the setup guide is open Jarvis is a normal app (Dock icon, ⌘Tab), so it's easy to get
+/// While the setup guide is open Subbalaxmi is a normal app (Dock icon, ⌘Tab), so it's easy to get
 /// back to after a trip to System Settings. Otherwise it lives only in the menu bar.
 fn set_dock(app: &AppHandle, visible: bool) {
     #[cfg(target_os = "macos")]
@@ -913,13 +921,13 @@ fn open_onboarding(app: &AppHandle, mode: Option<&str>) {
     }
     let url = if chat { "onboarding/index.html?mode=chat" } else { "onboarding/index.html" };
     let mut b = WebviewWindowBuilder::new(app, ONBOARDING_LABEL, WebviewUrl::App(url.into()))
-        .title(if chat { "Get to know you" } else { "Welcome to Jarvis" })
+        .title(if chat { "Get to know you" } else { "Welcome to Subbalaxmi" })
         .inner_size(780.0, 540.0)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)
         .center()
-        // macOS: the first click acts even while another app is active, instead of only activating Jarvis.
+        // macOS: the first click acts even while another app is active, instead of only activating Subbalaxmi.
         .accept_first_mouse(true)
         .focused(true)
         .background_color(tauri::window::Color(5, 16, 18, 255));
@@ -1074,6 +1082,7 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
             w.destroy()?;
         }
     }
+    PET_READY.store(false, Ordering::Relaxed);
     let gen = GENERATION.fetch_add(1, Ordering::Relaxed);
     let monitors = app.available_monitors()?;
     *BUILT_FOR.lock().unwrap() = screens(&monitors);
@@ -1087,7 +1096,7 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
         let scale = mon.scale_factor();
         let pos = mon.position().to_logical::<f64>(scale);
         let size = mon.size().to_logical::<f64>(scale);
-        let init = format!("window.JARVIS_ONLY=[{}];window.JARVIS_AUTOSOUND=true;window.JARVIS_UNIT=400;", mine.join(","));
+        let init = format!("window.JARVIS_ONLY=[{}];window.JARVIS_AUTOSOUND=true;window.JARVIS_UNIT=400;window.SUBBALAXMI_PET=true;", mine.join(","));
         // Linux: the page reports its click areas (host.js). Linux and Windows: the window stops a pixel short of the
         // screen, as one of exactly its size is taken for a fullscreen app (GNOME then hides its top bar; Windows
         // draws a strip by an auto-hidden taskbar, #58).
@@ -1105,7 +1114,7 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
         #[cfg(not(target_os = "linux"))]
         let unmanaged = false;
         let w = WebviewWindowBuilder::new(app, label, WebviewUrl::App("desktop.html".into()))
-            .title("Jarvis")
+            .title("Subbalaxmi")
             .visible(!unmanaged)
             .transparent(true)
             .decorations(false)
@@ -1115,7 +1124,7 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
             .visible_on_all_workspaces(true)
             .skip_taskbar(true)
             // macOS: a click on its bubbles and buttons (Allow, Don't allow) acts even while another app is active,
-            // instead of only activating Jarvis. It stays unfocusable: set_typing decides when it takes the keyboard.
+            // instead of only activating Subbalaxmi. It stays unfocusable: set_typing decides when it takes the keyboard.
             .accept_first_mouse(true)
             .focused(false)
             .focusable(false)
@@ -1371,7 +1380,7 @@ fn screens(monitors: &[tauri::Monitor]) -> Vec<Screen> {
     monitors.iter().map(|m| Screen { pos: (m.position().x, m.position().y), size: (m.size().width, m.size().height), scale: m.scale_factor() }).collect()
 }
 
-/// Why the overlays need building again, or None. `have` overlays are open and `roster` Jarvis want one each, at
+/// Why the overlays need building again, or None. `have` overlays are open and `roster` Subbalaxmi want one each, at
 /// most one per screen. Never with no screens: while the only display sleeps macOS lists none (it lists active
 /// displays), and the overlays already made are kept for when it wakes.
 fn overlays_stale(built: &[Screen], now: &[Screen], have: usize, roster: usize) -> Option<&'static str> {
@@ -1387,7 +1396,7 @@ fn overlays_stale(built: &[Screen], now: &[Screen], have: usize, roster: usize) 
 }
 
 /// The overlays were built at launch and when the roster changed, and never again. Started while the only display
-/// slept, Jarvis listed no screens, built no overlay and never showed Jarvis (it still talked); a screen plugged
+/// slept, Subbalaxmi listed no screens, built no overlay and never showed Subbalaxmi (it still talked); a screen plugged
 /// in or taken away later wasn't followed either. So every 3 s, on the main thread, they're built again when one is
 /// missing or the screens changed.
 fn watch_screens(app: AppHandle) {
@@ -1423,6 +1432,15 @@ fn watch_screens(app: AppHandle) {
 // cursor in its own CSS pixels. Every ~2 s, refresh the safe area (the Dock can move, auto-hide or resize).
 // Each sample carries the time it was read (ms since launch), so the overlay can replay the cursor's path at an
 // even pace instead of whenever samples happen to arrive (which made the Sidekick stutter when following it).
+#[derive(Debug, PartialEq)]
+enum PetRoute { Stay, Cursor, Tour }
+fn pet_route(ready: bool, pointer_moved: bool, idle: Duration, since_visit: Duration) -> PetRoute {
+    if !ready { PetRoute::Stay }
+    else if pointer_moved { PetRoute::Cursor }
+    else if idle >= Duration::from_secs(25) && since_visit >= Duration::from_secs(25) { PetRoute::Tour }
+    else { PetRoute::Stay }
+}
+
 fn pump_cursor(app: AppHandle) {
     let mut n: u32 = 0;
     let mut primary_scale = 1.0;
@@ -1430,6 +1448,10 @@ fn pump_cursor(app: AppHandle) {
     let mut next = start;
     let mut sent: std::collections::HashMap<String, (f64, f64)> = std::collections::HashMap::new();
     let mut last_raw = (f64::NAN, f64::NAN);
+    let mut pet_pointer = (f64::NAN, f64::NAN);
+    let mut pet_moved = Instant::now();
+    let mut pet_visit = Instant::now();
+    let mut pet_screen: usize = 0;
     let mut was_down = false;
     let mut tap = tap::Tap::new();
     thread::spawn(move || loop {
@@ -1486,11 +1508,34 @@ fn pump_cursor(app: AppHandle) {
         }
         let Ok(raw) = app.cursor_position() else { continue };
         // Cursor still: nothing new to send, so skip the per-window lookups (each is a main-thread round trip).
-        if (raw.x, raw.y) == last_raw && n % 240 != 1 {
+        let pet_ready = PET_READY.load(Ordering::Relaxed) && !ONBOARDING.load(Ordering::Relaxed);
+        if (raw.x, raw.y) != last_raw { pet_moved = Instant::now(); }
+        if (raw.x, raw.y) == last_raw && n % 240 != 1 && !(pet_ready && n % 30 == 1) {
             continue;
         }
         last_raw = (raw.x, raw.y);
         let cur = cursor_from_raw(raw.x, raw.y, primary_scale);
+        if n % 30 == 1 {
+            let route = pet_route(pet_ready, (raw.x, raw.y) != pet_pointer, pet_moved.elapsed(), pet_visit.elapsed());
+            if route == PetRoute::Cursor {
+                // Follow onto the display where the user is working, with no screen capture or input control.
+                move_sidekick_to(&app, cur.0, cur.1);
+                pet_pointer = (raw.x, raw.y); pet_visit = Instant::now();
+            } else if route == PetRoute::Tour {
+                if let Ok(monitors) = app.available_monitors() {
+                    if monitors.len() > 1 {
+                        pet_screen = (pet_screen + 1) % monitors.len();
+                        let mon = &monitors[pet_screen];
+                        #[cfg(target_os = "macos")]
+                        let (x, y) = { let scale = mon.scale_factor(); let pos = mon.position().to_logical::<f64>(scale); let size = mon.size().to_logical::<f64>(scale); (pos.x + size.width / 2.0, pos.y + size.height / 2.0) };
+                        #[cfg(not(target_os = "macos"))]
+                        let (x, y) = (mon.position().x as f64 + mon.size().width as f64 / 2.0, mon.position().y as f64 + mon.size().height as f64 / 2.0);
+                        move_sidekick_to(&app, x, y);
+                    }
+                }
+                pet_visit = Instant::now();
+            }
+        }
         for (label, w) in app.webview_windows() {
             if !is_overlay(&label) {
                 continue;
@@ -1562,8 +1607,8 @@ fn fallback_menu(app: &AppHandle, status: &str) {
     set_menu(app, &[
         json!({ "id": "status", "label": status, "enabled": false }),
         json!({ "sep": true }),
-        json!({ "id": "restart", "label": "Restart Jarvis" }),
-        json!({ "id": "quit", "label": "Quit Jarvis" }),
+        json!({ "id": "restart", "label": "Restart Subbalaxmi" }),
+        json!({ "id": "quit", "label": "Quit Subbalaxmi" }),
     ]);
 }
 
@@ -1588,12 +1633,12 @@ fn log_stdio(name: &str) -> Stdio {
         .unwrap_or_else(Stdio::null)
 }
 
-/// The app's folder: ~/Jarvis. Before the rename it was ~/Roamies, which becomes ~/Jarvis the first time it's
-/// needed when there's no ~/Jarvis yet (datadir.mjs does the same, whichever runs first). If that rename fails, the
+/// The app's folder: ~/Subbalaxmi. Before the rename it was ~/Roamies, which becomes ~/Subbalaxmi the first time it's
+/// needed when there's no ~/Subbalaxmi yet (datadir.mjs does the same, whichever runs first). If that rename fails, the
 /// old folder is used this run and the next one tries again.
 fn data_root(home: &std::path::Path) -> PathBuf {
-    let root = home.join("Jarvis");
-    let old = home.join("Roamies");
+    let root = home.join("Subbalaxmi");
+    let old = home.join("Subbalaxmi Legacy");
     if root.exists() || !old.is_dir() {
         return root;
     }
@@ -1606,11 +1651,11 @@ fn data_root(home: &std::path::Path) -> PathBuf {
     }
 }
 
-/// Where the app's own logs go: ~/Jarvis/Data/logs. Until the sidecar has moved old data out of ~/.gg (datadir.mjs),
+/// Where the app's own logs go: ~/Subbalaxmi/Data/logs. Until the sidecar has moved old data out of ~/.gg (datadir.mjs),
 /// they stay in ~/.gg, so creating the new folder here never makes that move think it's already done.
 fn log_path(home: &std::path::Path, name: &str) -> Option<PathBuf> {
     let data = data_root(home).join("Data");
-    let old = home.join(".gg");
+    let old = home.join("Subbalaxmi").join(".legacy");
     if !data.exists() && (old.join("sidekick").exists() || old.join("sidekick.json").exists()) {
         return Some(old.join(name));
     }
@@ -1641,7 +1686,7 @@ fn login_item(app: &AppHandle, set: Option<bool>) {
     #[cfg(target_os = "macos")]
     let (supported, on, approval) = {
         use objc2_service_management::{SMAppService, SMAppServiceStatus};
-        let in_apps = exe_s.starts_with("/Applications/") || exe_s.contains("/Applications/Jarvis.app/");
+        let in_apps = exe_s.starts_with("/Applications/") || exe_s.contains("/Applications/Subbalaxmi.app/");
         if !objc2::available!(macos = 13.0) || !installed || !in_apps {
             (false, false, false)
         } else {
@@ -1667,8 +1712,8 @@ fn login_item(app: &AppHandle, set: Option<bool>) {
         if !installed {
             (false, false, false)
         } else {
-            let add = || { let v = format!("\"{}\"", exe.display()); reg(&["add", KEY, "/v", "Jarvis", "/t", "REG_SZ", "/d", &v, "/f"]) };
-            // Before the rename the entry was "Roamies", pointing at roamies.exe: it's replaced by "Jarvis" (this exe),
+            let add = || { let v = format!("\"{}\"", exe.display()); reg(&["add", KEY, "/v", "Subbalaxmi", "/t", "REG_SZ", "/d", &v, "/f"]) };
+            // Before the rename the entry was "Roamies", pointing at roamies.exe: it's replaced by "Subbalaxmi" (this exe),
             // so login never starts the old file.
             if reg(&["query", KEY, "/v", "Roamies"]) {
                 reg(&["delete", KEY, "/v", "Roamies", "/f"]);
@@ -1676,10 +1721,10 @@ fn login_item(app: &AppHandle, set: Option<bool>) {
             }
             match set {
                 Some(true) => { add(); }
-                Some(false) => { reg(&["delete", KEY, "/v", "Jarvis", "/f"]); }
+                Some(false) => { reg(&["delete", KEY, "/v", "Subbalaxmi", "/f"]); }
                 None => {}
             }
-            (true, reg(&["query", KEY, "/v", "Jarvis"]), false)
+            (true, reg(&["query", KEY, "/v", "Subbalaxmi"]), false)
         }
     };
     #[cfg(target_os = "linux")]
@@ -1815,7 +1860,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         }
         // Listen right away, hands-free (after an area snap: snap, then just talk).
         // wait: seconds the mic waits for words (auto-listen's setting, #44).
-        Some("listen") => to_voice(app, &json!({ "cmd": "listen", "wait": msg.get("wait").cloned().unwrap_or(Value::Null) })),
+        Some("listen") => to_voice(app, &json!({ "cmd": "listen", "wait": msg.get("wait"), "japanese": msg.get("japanese") })),
         // Linux: the sidecar's screenshot and copy go through the shell (GTK, X11 and the desktop portal).
         #[cfg(target_os = "linux")]
         Some("screenshot") => {
@@ -1835,7 +1880,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         Some("live_capture") => to_voice(app, &json!({ "cmd": "live_capture", "on": msg.get("on").and_then(Value::as_bool) == Some(true) })),
         // `jarvis --talk` (Linux): start a take, or send the one under way.
         Some("talk_toggle") => to_voice(app, &json!({ "cmd": "toggle" })),
-        // Jarvis is answering or speaking: the wake word waits, so it can't wake itself.
+        // Subbalaxmi is answering or speaking: the wake word waits, so it can't wake itself.
         Some("wake_hold") => to_voice(app, &json!({ "cmd": "wake_hold", "on": msg.get("on").and_then(Value::as_bool) == Some(true) })),
         // Esc while it's listening: drop the take.
         Some("listen_cancel") => to_voice(app, &json!({ "cmd": "cancel" })),
@@ -1897,8 +1942,8 @@ fn cli_action(args: &[String]) -> Option<&'static str> {
 }
 
 /// A second launch quit and handed its arguments over (the single-instance plugin). A plain one summons the
-/// Jarvis and, on Windows and Linux, opens the panel: Windows 11 hides a new tray icon behind the ^ arrow and many
-/// Linux desktops show none, so opening Jarvis again from the Start menu or the app list is the way in.
+/// Subbalaxmi and, on Windows and Linux, opens the panel: Windows 11 hides a new tray icon behind the ^ arrow and many
+/// Linux desktops show none, so opening Subbalaxmi again from the Start menu or the app list is the way in.
 fn second_launch(app: &AppHandle, args: &[String]) {
     match cli_action(args) {
         Some("summon") => to_overlays(app, &json!({ "kind": "summon" })),
@@ -1932,7 +1977,7 @@ fn main() {
         .manage(HighlightChord(Mutex::new(vec!["control".into(), "command".into()])))
         .manage(VoiceModel(Mutex::new(None)))
         .manage(PermGuide(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
+        .invoke_handler(tauri::generate_handler![pet_activity, buddy, ink_wait, set_hot, set_hit_rects, sidecar_send, set_typing, perm_status, perm_request, perm_guide, screen_check, open_settings, onboarding_finish, guide_close, panel_hide, pick_folder, esc_watch, relaunch, focus_guide, guide_aside, drag_window])
         .on_menu_event(|app, e| match e.id.as_ref() {
             "quit" => app.exit(0),
             "restart" => spawn_sidecar(app),
@@ -1946,12 +1991,12 @@ fn main() {
                 app.set_menu(Menu::default(app.handle())?)?;
             }
 
-            let starting = MenuItem::with_id(app, "status", "Starting Jarvis…", false, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Jarvis", true, None::<&str>)?;
+            let starting = MenuItem::with_id(app, "status", "Starting Subbalaxmi…", false, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Subbalaxmi", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&starting, &quit])?;
             // Left click opens the panel; right click shows the short menu.
             let mut tray = TrayIconBuilder::with_id("jarvis")
-                .tooltip("Jarvis")
+                .tooltip("Subbalaxmi")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, e| {
@@ -1989,7 +2034,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("failed to run Jarvis")
+        .expect("failed to run Subbalaxmi")
         .run(|_, e| {
             if matches!(e, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
                 sidecar::QUITTING.store(true, Ordering::SeqCst);
@@ -2016,6 +2061,17 @@ mod tests {
     }
 
     #[test]
+    fn pet_display_routes_respect_reading_hiding_and_pointer_activity() {
+        let short = Duration::from_secs(2); let long = Duration::from_secs(26);
+        assert_eq!(pet_route(false, true, long, long), PetRoute::Stay, "busy or hidden never moves displays");
+        assert_eq!(pet_route(true, true, short, short), PetRoute::Cursor, "pointer movement takes priority");
+        assert_eq!(pet_route(true, true, long, long), PetRoute::Cursor);
+        assert_eq!(pet_route(true, false, short, long), PetRoute::Stay, "do not tour just after mouse movement");
+        assert_eq!(pet_route(true, false, long, short), PetRoute::Stay, "wait between display visits");
+        assert_eq!(pet_route(true, false, long, long), PetRoute::Tour, "visit other active displays when idle");
+    }
+
+    #[test]
     fn the_overlays_are_built_again_when_a_screen_comes_back_or_the_screens_change() {
         let s = |x: i32, w: u32| Screen { pos: (x, 0), size: (w, 1080), scale: 2.0 };
         let (one, two) = (vec![s(0, 1920)], vec![s(0, 1920), s(1920, 1920)]);
@@ -2031,13 +2087,13 @@ mod tests {
         assert!(overlays_stale(&one, &[s(0, 2560)], 1, 1).is_some(), "resolution changed");
         assert!(overlays_stale(&one, &[s(100, 1920)], 1, 1).is_some(), "moved in the arrangement");
         assert!(overlays_stale(&one, &[Screen { scale: 1.0, ..s(0, 1920) }], 1, 1).is_some(), "scale changed");
-        assert_eq!(overlays_stale(&two, &two, 1, 1), None, "two screens and one Jarvis: one overlay is all there is");
-        assert!(overlays_stale(&two, &two, 1, 2).is_some(), "two Jarvis on two screens and one overlay: build");
-        // build_overlays puts every Jarvis on one screen's overlay when there's one screen: counting one overlay per
-        // Jarvis there would rebuild every 3 s, forever.
-        assert_eq!(overlays_stale(&one, &one, 1, 2), None, "two Jarvis on one screen: one overlay holds both");
-        assert!(overlays_stale(&one, &one, 0, 2).is_some(), "two Jarvis on one screen and no overlay: build");
-        assert_eq!(overlays_stale(&one, &one, 0, 0), None, "no Jarvis: no overlay is missing");
+        assert_eq!(overlays_stale(&two, &two, 1, 1), None, "two screens and one Subbalaxmi: one overlay is all there is");
+        assert!(overlays_stale(&two, &two, 1, 2).is_some(), "two Subbalaxmi on two screens and one overlay: build");
+        // build_overlays puts every Subbalaxmi on one screen's overlay when there's one screen: counting one overlay per
+        // Subbalaxmi there would rebuild every 3 s, forever.
+        assert_eq!(overlays_stale(&one, &one, 1, 2), None, "two Subbalaxmi on one screen: one overlay holds both");
+        assert!(overlays_stale(&one, &one, 0, 2).is_some(), "two Subbalaxmi on one screen and no overlay: build");
+        assert_eq!(overlays_stale(&one, &one, 0, 0), None, "no Subbalaxmi: no overlay is missing");
     }
 
     #[test]
@@ -2061,16 +2117,16 @@ mod tests {
     fn app_logs_go_in_the_jarvis_data_folder_once_old_data_has_moved() {
         let home = std::env::temp_dir().join(format!("jarvis-logpath-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join(".gg").join("sidekick")).unwrap();
-        assert_eq!(log_path(&home, "sidekick.log"), Some(home.join(".gg").join("sidekick.log")), "old data not moved yet");
-        assert!(!home.join("Jarvis").exists(), "and Data/ isn't created early");
-        std::fs::create_dir_all(home.join("Jarvis").join("Data")).unwrap();
-        let logs = home.join("Jarvis").join("Data").join("logs");
+        std::fs::create_dir_all(home.join("Subbalaxmi").join(".legacy").join("sidekick")).unwrap();
+        assert_eq!(log_path(&home, "sidekick.log"), Some(home.join("Subbalaxmi").join(".legacy").join("sidekick.log")), "old data not moved yet");
+        assert!(!home.join("Subbalaxmi").join("Data").exists(), "and Data/ isn't created early");
+        std::fs::create_dir_all(home.join("Subbalaxmi").join("Data")).unwrap();
+        let logs = home.join("Subbalaxmi").join("Data").join("logs");
         assert_eq!(log_path(&home, "sidekick.log"), Some(logs.join("sidekick.log")), "after the move");
         assert!(logs.is_dir(), "the logs folder is made");
         let fresh = home.join("fresh");
         std::fs::create_dir_all(&fresh).unwrap();
-        assert_eq!(log_path(&fresh, "sidekick-voice.log"), Some(fresh.join("Jarvis").join("Data").join("logs").join("sidekick-voice.log")), "a fresh install");
+        assert_eq!(log_path(&fresh, "sidekick-voice.log"), Some(fresh.join("Subbalaxmi").join("Data").join("logs").join("sidekick-voice.log")), "a fresh install");
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -2078,16 +2134,16 @@ mod tests {
     fn the_old_roamies_folder_becomes_jarvis() {
         let home = std::env::temp_dir().join(format!("jarvis-rename-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join("Roamies").join("Data").join("logs")).unwrap();
-        std::fs::write(home.join("Roamies").join("Data").join("settings.json"), "{}").unwrap();
-        let logs = home.join("Jarvis").join("Data").join("logs");
+        std::fs::create_dir_all(home.join("Subbalaxmi Legacy").join("Data").join("logs")).unwrap();
+        std::fs::write(home.join("Subbalaxmi Legacy").join("Data").join("settings.json"), "{}").unwrap();
+        let logs = home.join("Subbalaxmi").join("Data").join("logs");
         assert_eq!(log_path(&home, "sidekick.log"), Some(logs.join("sidekick.log")));
-        assert!(home.join("Jarvis").join("Data").join("settings.json").is_file(), "its data came along");
-        assert!(!home.join("Roamies").exists(), "renamed, not copied");
-        // Both there (say, an older copy ran again): ~/Jarvis wins and the old one is left alone.
-        std::fs::create_dir_all(home.join("Roamies")).unwrap();
-        assert_eq!(data_root(&home), home.join("Jarvis"));
-        assert!(home.join("Roamies").exists());
+        assert!(home.join("Subbalaxmi").join("Data").join("settings.json").is_file(), "its data came along");
+        assert!(!home.join("Subbalaxmi Legacy").exists(), "renamed, not copied");
+        // Both there (say, an older copy ran again): ~/Subbalaxmi wins and the old one is left alone.
+        std::fs::create_dir_all(home.join("Subbalaxmi Legacy")).unwrap();
+        assert_eq!(data_root(&home), home.join("Subbalaxmi"));
+        assert!(home.join("Subbalaxmi Legacy").exists());
         let _ = std::fs::remove_dir_all(&home);
     }
 }

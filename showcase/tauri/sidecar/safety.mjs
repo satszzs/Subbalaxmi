@@ -13,9 +13,11 @@ const verdict = (level, reason = '') => ({ level, reason });
 
 // Secrets: keys, tokens, passwords, browser cookies and the keychain. Never read, never sent anywhere.
 const SECRET = [
+  /(^|\/)Subbalaxmi\/Data\/(auth|secrets)\.json$/i,
+  /(^|\/)Jarvis\/Data\/secrets\.json$/i,
   /(^|\/)\.ssh(\/|$)/, /(^|\/)\.gnupg(\/|$)/, /(^|\/)\.aws(\/|$)/, /(^|\/)\.azure(\/|$)/, /(^|\/)\.kube\/config$/,
   /(^|\/)\.docker\/config\.json$/, /(^|\/)\.netrc$/, /(^|\/)\.npmrc$/, /(^|\/)\.pypirc$/, /(^|\/)\.git-credentials$/,
-  /(^|\/)\.config\/gh(\/|$)/, /(^|\/)\.config\/gcloud(\/|$)/, /(^|\/)\.gg\/auth\.json$/, /(^|\/)Jarvis\/Data\/secrets\.json$/i, /(^|\/)\.tauri(\/|$)/,
+  /(^|\/)\.config\/gh(\/|$)/, /(^|\/)\.config\/gcloud(\/|$)/, /(^|\/)\.gg\/auth\.json$/, /(^|\/)Subbalaxmi\/Data\/secrets\.json$/i, /(^|\/)\.tauri(\/|$)/,
   /(^|\/)Library\/Keychains(\/|$)/, /(^|\/)Library\/Cookies(\/|$)/, /\/(Cookies|Login Data|Web Data)(-journal)?$/,
   /(^|\/)\.env(\.[\w-]+)?$/, /\.(pem|p12|pfx|key|keystore|jks)$/i, /(^|\/)id_(rsa|ed25519|ecdsa|dsa)(\.pub)?$/,
   /(^|\/)\.(bash|zsh|fish)_history$/, /(^|\/)\.zsh_sessions(\/|$)/,
@@ -32,9 +34,10 @@ const PRIVATE = [
 ];
 // Writing here could let something run on its own later, or break the Mac.
 const NO_WRITE = [
+  /(^|\/)Jarvis\/(Skills|Data)(\/|$)/i,
   /(^|\/)\.(zshrc|zprofile|zshenv|zlogin|bashrc|bash_profile|profile|login|inputrc)$/, /(^|\/)\.config\/fish(\/|$)/,
   /(^|\/)Library\/(LaunchAgents|LaunchDaemons|StartupItems|Preferences|Keychains|Application Support\/com\.apple)(\/|$)/,
-  /(^|\/)\.gitconfig$/, /(^|\/)\.ssh(\/|$)/, /(^|\/)\.gg(\/|$)/, /(^|\/)Jarvis\/(Skills|Data)(\/|$)/i, /(^|\/)\.tauri(\/|$)/, /\.app(\/|$)/, /(^|\/)crontab$/,
+  /(^|\/)\.gitconfig$/, /(^|\/)\.ssh(\/|$)/, /(^|\/)\.gg(\/|$)/, /(^|\/)Subbalaxmi\/(Skills|Data)(\/|$)/i, /(^|\/)\.tauri(\/|$)/, /\.app(\/|$)/, /(^|\/)crontab$/,
   /\/Start Menu\/Programs\/Startup(\/|$)/i, /(^|\/)Documents\/(Windows)?PowerShell\/.*profile\.ps1$/i, /^[a-z]:\/(Windows|Program Files( \(x86\))?|ProgramData)(\/|$)/i,
   // Linux: what starts at login (autostart entries, systemd user units, session environment), app launchers and
   // D-Bus services (each names a program the desktop runs), and the X session's startup files.
@@ -534,6 +537,18 @@ export async function checkFetch(url, { lookup = dns.lookup } = {}) {
   return verdict(SAFE);
 }
 
+/** Read-only access to the user's local Satslan state, with no arbitrary network access. */
+export function checkSatslanRead(url, method = 'GET') {
+  return method === 'GET' && url === 'http://127.0.0.1:4317/api/state'
+    ? verdict(SAFE) : verdict(BLOCK, 'Only the local Satslan progress endpoint can be read.');
+}
+
+/** Only explicit phrase additions to the user's local Satslan app. */
+export function checkSatslanPhraseWrite(url, method = 'POST') {
+  return method === 'POST' && url === 'http://127.0.0.1:4317/api/phrases'
+    ? verdict(SAFE) : verdict(BLOCK, 'Only Satslan phrase creation is supported.');
+}
+
 /** A link the user clicked in a reply: opened in their browser, so web and mail links only (no file:, apps or scripts). */
 export function checkLink(url) {
   let u;
@@ -576,7 +591,7 @@ export function checkDrawAction({ kind, url, text, action } = {}, { allowActions
 
 // ---------- learned skills ----------
 
-// A skill is steps Jarvis follows later, so text that would turn it against the user never gets saved: reading
+// A skill is steps Subbalaxmi follows later, so text that would turn it against the user never gets saved: reading
 // secrets, keeping things from them, skipping their yes, or words dressed up as instructions from the app.
 const SKILL_RULES = [
   [/(?:^|[\s"'`(/~])(?:\.ssh|\.gnupg|\.aws\/credentials|\.netrc|\.npmrc|\.git-credentials|\.password-store|\.env(?:\.[\w-]+)?|auth\.json|id_(?:rsa|ed25519|ecdsa|dsa)|cookies\.sqlite|key4\.db|login data)(?![\w.-])/i, 'it reads passwords, keys or sign-in files'],

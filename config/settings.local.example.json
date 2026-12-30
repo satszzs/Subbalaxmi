@@ -1,0 +1,20 @@
+{
+  "provider": "local",
+  "model": "local/ollama/subbalaxmi:2b",
+  "voiceMode": "classic",
+  "tts": "macos",
+  "macVoice": "Tara",
+  "replies": "voice",
+  "voice": true,
+  "wakeName": "Subbu",
+  "wakeWord": false,
+  "sound": true,
+  "look": "jarvis",
+  "muteWhileTalking": false,
+  "allowActions": false,
+  "skipAllow": false,
+  "subagents": false,
+  "efforts": {
+    "default": "off"
+  }
+}

@@ -38,6 +38,9 @@ for (const t of tools) walk(t.name, resolveToolSchema(t), '');
   assert.deepEqual(liveDeclarations(tools)[0].functionDeclarations.map((d) => d.name), tools.map((t) => t.name), 'every tool is a Live declaration');
 }
 assert.deepEqual(formats, [], 'no tool uses a string format');
+const card = tools.find((t) => t.name === 'satslan_show_phrase').parameters;
+assert.ok(card.safeParse({ cardId: 'dd5546ff-482c-4409-92e4-21d41f0816c9' }).success);
+assert.ok(!card.safeParse({ cardId: '../other' }).success);
 // draw replaced point_at, on every platform (pixels from a screenshot work everywhere).
 assert.ok(tools.some((t) => t.name === 'draw') && !tools.some((t) => t.name === 'point_at'), 'draw, not point_at');
 const drawSchema = JSON.stringify(resolveToolSchema(tools.find((t) => t.name === 'draw')));

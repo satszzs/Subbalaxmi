@@ -63,3 +63,12 @@ curl installers`. Types: ✨ feat · 🐛 fix · 🔧 chore · ♻️ refactor �
 - Never commit with `--no-verify`.
 - Never commit experiments (prototypes, test pages, design tools). They stay local and are listed in `.git/info/exclude`; check `git status` before every commit.
 - Never commit secrets (Apple ID passwords, certificates, `~/.gg/auth.json`); signing credentials go in GitHub Actions secrets.
+
+## Personal Mac version: Subbalaxmi
+
+- Keep this project and `~/Subbalaxmi/Data` separate from `Personal Assistant/Jarvis`, `OpenUltron`, and their data.
+- Default local model is Ollama `subbalaxmi:2b`; `subbalaxmi:4b` is retained as fallback; native female voice is Tara (English India). Do not introduce required cloud API keys.
+- The default look id `jarvis` is retained internally, but the actual artwork is an original animated beagle in `showcase/jarvis/jarvis.js`. Follow `assets/subbalaxmi/DESIGN.md` for palette and references.
+- Keep clicks quiet. The requested bark is feedback for a completed task. See SUGGESTIONS.md for the known limitation in completion detection.
+- Use `./build-mac.sh`. This Mac currently needs `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk` for Swift helpers/tests; the newer default SDK is incompatible with its installed Swift compiler.
+- Build output is locally ad-hoc signed; install to `~/Applications/Subbalaxmi.app`. Keep upstream licence and notices.
