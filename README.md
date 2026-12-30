@@ -29,6 +29,6 @@ On an Apple silicon Mac, install Xcode Command Line Tools, stable Rust with Carg
 open showcase/tauri/src-tauri/target/release/bundle/macos/Subbalaxmi.app
 ```
 
-The model runs locally. The bundled app includes the Node runtime. Conversation history and credentials belong to each user’s local profile. Optional cloud providers have their own settings. [Configuration example](config/settings.local.example.json) · [Review checklist and known gaps](SUGGESTIONS.md)
+The model runs locally. The bundled app includes the Node runtime. Conversation history and credentials belong to each user’s local profile. Additional settings examples cover [Classic](docs/settings.classic.example.json) and [Live with a cloud provider](docs/settings.live.example.json). [Configuration example](config/settings.local.example.json) · [Review checklist and known gaps](SUGGESTIONS.md)
 
 Based on [EricTechPro/jarvis](https://github.com/EricTechPro/jarvis) and Roamies. [AGPL-3.0 license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Beagle artwork](assets/subbalaxmi/DESIGN.md)
